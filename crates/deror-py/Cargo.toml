@@ -1,0 +1,19 @@
+[package]
+name = "deror-py"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+publish = false
+
+[lib]
+name = "_deror"
+crate-type = ["cdylib"]
+
+[features]
+extension-module = ["pyo3/extension-module"]
+
+[dependencies]
+deror = { path = "../deror" }
+pyo3 = { version = "0.24", features = ["abi3-py39"] }
