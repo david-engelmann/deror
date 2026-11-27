@@ -2,13 +2,15 @@ use std::collections::BTreeMap;
 use std::str::FromStr;
 
 use deror::{
+    BundleMatchResult as CoreBundleMatchResult, BundleRequest as CoreBundleRequest,
     Clearinghouse as CoreClearinghouse, DerorError, JubileeMode,
     JubileeReport as CoreJubileeReport, MatchResult as CoreMatchResult,
     NettingPlan as CoreNettingPlan, ResourceRequest as CoreResourceRequest,
+    ValuationRequest as CoreValuationRequest,
 };
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
-use pyo3::types::PyDict;
+use pyo3::types::{PyBytes, PyDict};
 
 fn to_py_err(err: DerorError) -> PyErr {
     PyValueError::new_err(err.to_string())
@@ -51,6 +53,75 @@ impl PyResourceRequest {
     }
 }
 
+#[pyclass(name = "BundleRequest", module = "deror", frozen)]
+#[derive(Debug, Clone)]
+pub struct PyBundleRequest {
+    pub(crate) inner: CoreBundleRequest,
+}
+
+#[pymethods]
+impl PyBundleRequest {
+    #[new]
+    fn new(agent_id: String, resources: Vec<String>, bid: f64) -> PyResult<Self> {
+        let inner = CoreBundleRequest::new(agent_id, resources, bid).map_err(to_py_err)?;
+        Ok(Self { inner })
+    }
+
+    #[getter]
+    fn agent_id(&self) -> &str {
+        &self.inner.agent_id
+    }
+
+    #[getter]
+    fn resources(&self) -> Vec<String> {
+        self.inner.resources.clone()
+    }
+
+    #[getter]
+    fn bid(&self) -> f64 {
+        self.inner.bid
+    }
+
+    fn __repr__(&self) -> String {
+        format!(
+            "BundleRequest(agent_id={:?}, resources={:?}, bid={:.4})",
+            self.inner.agent_id, self.inner.resources, self.inner.bid
+        )
+    }
+}
+
+#[pyclass(name = "ValuationRequest", module = "deror", frozen)]
+#[derive(Debug, Clone)]
+pub struct PyValuationRequest {
+    pub(crate) inner: CoreValuationRequest,
+}
+
+#[pymethods]
+impl PyValuationRequest {
+    #[new]
+    fn new(agent_id: String, valuations: BTreeMap<String, f64>) -> PyResult<Self> {
+        let inner = CoreValuationRequest::new(agent_id, valuations).map_err(to_py_err)?;
+        Ok(Self { inner })
+    }
+
+    #[getter]
+    fn agent_id(&self) -> &str {
+        &self.inner.agent_id
+    }
+
+    #[getter]
+    fn valuations(&self) -> BTreeMap<String, f64> {
+        self.inner.valuations.clone()
+    }
+
+    fn __repr__(&self) -> String {
+        format!(
+            "ValuationRequest(agent_id={:?}, valuations={:?})",
+            self.inner.agent_id, self.inner.valuations
+        )
+    }
+}
+
 fn extract_request(obj: &Bound<'_, PyAny>) -> PyResult<CoreResourceRequest> {
     if let Ok(req) = obj.extract::<PyResourceRequest>() {
         return Ok(req.inner);
@@ -73,6 +144,19 @@ fn extract_request(obj: &Bound<'_, PyAny>) -> PyResult<CoreResourceRequest> {
     Err(PyValueError::new_err(
         "each request must be a ResourceRequest or dict with keys ('agent_id', 'preferences', 'bid')",
     ))
+}
+
+fn extract_caps(capacities: BTreeMap<String, isize>) -> PyResult<BTreeMap<String, usize>> {
+    let mut core_caps = BTreeMap::new();
+    for (res, cap) in capacities {
+        let Ok(ucap) = usize::try_from(cap) else {
+            return Err(PyValueError::new_err(format!(
+                "negative capacity {cap} for resource '{res}'"
+            )));
+        };
+        core_caps.insert(res, ucap);
+    }
+    Ok(core_caps)
 }
 
 #[pyclass(name = "MatchResult", module = "deror", frozen)]
@@ -109,6 +193,43 @@ impl PyMatchResult {
             self.inner.assignments.len(),
             self.inner.unmatched_agents.len(),
             self.inner.clearing_prices
+        )
+    }
+}
+
+#[pyclass(name = "BundleMatchResult", module = "deror", frozen)]
+#[derive(Debug, Clone)]
+pub struct PyBundleMatchResult {
+    inner: CoreBundleMatchResult,
+}
+
+#[pymethods]
+impl PyBundleMatchResult {
+    #[getter]
+    fn granted_bundles(&self) -> BTreeMap<String, Vec<String>> {
+        self.inner.granted_bundles.clone()
+    }
+
+    #[getter]
+    fn unmatched_agents(&self) -> Vec<String> {
+        self.inner.unmatched_agents.clone()
+    }
+
+    #[getter]
+    fn debits(&self) -> BTreeMap<String, f64> {
+        self.inner.debits.clone()
+    }
+
+    #[getter]
+    fn resource_utilization(&self) -> BTreeMap<String, usize> {
+        self.inner.resource_utilization.clone()
+    }
+
+    fn __repr__(&self) -> String {
+        format!(
+            "BundleMatchResult(granted={}, unmatched={})",
+            self.inner.granted_bundles.len(),
+            self.inner.unmatched_agents.len()
         )
     }
 }
@@ -210,10 +331,16 @@ pub struct PyClearinghouse {
 #[pymethods]
 impl PyClearinghouse {
     #[new]
-    #[pyo3(signature = (initial_karma=100.0, demurrage_rate=0.05, max_karma=500.0))]
-    fn new(initial_karma: f64, demurrage_rate: f64, max_karma: f64) -> PyResult<Self> {
+    #[pyo3(signature = (initial_karma=100.0, demurrage_rate=0.05, max_karma=500.0, rebate_debits=false))]
+    fn new(
+        initial_karma: f64,
+        demurrage_rate: f64,
+        max_karma: f64,
+        rebate_debits: bool,
+    ) -> PyResult<Self> {
         let inner =
-            CoreClearinghouse::new(initial_karma, demurrage_rate, max_karma).map_err(to_py_err)?;
+            CoreClearinghouse::with_rebate(initial_karma, demurrage_rate, max_karma, rebate_debits)
+                .map_err(to_py_err)?;
         Ok(Self { inner })
     }
 
@@ -230,6 +357,11 @@ impl PyClearinghouse {
     #[getter]
     fn max_karma(&self) -> f64 {
         self.inner.max_karma()
+    }
+
+    #[getter]
+    fn rebate_debits(&self) -> bool {
+        self.inner.rebate_debits()
     }
 
     #[getter]
@@ -251,6 +383,7 @@ impl PyClearinghouse {
 
     fn match_resources(
         &mut self,
+        py: Python<'_>,
         requests: Vec<Bound<'_, PyAny>>,
         capacities: BTreeMap<String, isize>,
     ) -> PyResult<PyMatchResult> {
@@ -258,30 +391,66 @@ impl PyClearinghouse {
         for item in &requests {
             core_reqs.push(extract_request(item)?);
         }
-        let mut core_caps = BTreeMap::new();
-        for (res, cap) in capacities {
-            let Ok(ucap) = usize::try_from(cap) else {
-                return Err(PyValueError::new_err(format!(
-                    "negative capacity {cap} for resource '{res}'"
-                )));
-            };
-            core_caps.insert(res, ucap);
-        }
-        let inner = self
-            .inner
-            .match_resources(&core_reqs, &core_caps)
+        let core_caps = extract_caps(capacities)?;
+        let inner_ref = &mut self.inner;
+        let inner = py
+            .allow_threads(|| inner_ref.match_resources(&core_reqs, &core_caps))
             .map_err(to_py_err)?;
         Ok(PyMatchResult { inner })
     }
 
+    fn match_walrasian(
+        &mut self,
+        py: Python<'_>,
+        requests: Vec<PyValuationRequest>,
+        capacities: BTreeMap<String, isize>,
+    ) -> PyResult<PyMatchResult> {
+        let core_reqs: Vec<CoreValuationRequest> = requests.into_iter().map(|r| r.inner).collect();
+        let core_caps = extract_caps(capacities)?;
+        let inner_ref = &mut self.inner;
+        let inner = py
+            .allow_threads(|| inner_ref.match_walrasian(&core_reqs, &core_caps))
+            .map_err(to_py_err)?;
+        Ok(PyMatchResult { inner })
+    }
+
+    fn match_bundles(
+        &mut self,
+        py: Python<'_>,
+        requests: Vec<PyBundleRequest>,
+        capacities: BTreeMap<String, isize>,
+    ) -> PyResult<PyBundleMatchResult> {
+        let core_reqs: Vec<CoreBundleRequest> = requests.into_iter().map(|r| r.inner).collect();
+        let core_caps = extract_caps(capacities)?;
+        let inner_ref = &mut self.inner;
+        let inner = py
+            .allow_threads(|| inner_ref.match_bundles(&core_reqs, &core_caps))
+            .map_err(to_py_err)?;
+        Ok(PyBundleMatchResult { inner })
+    }
+
     fn net_deadlocks(
         &self,
+        py: Python<'_>,
         holdings: BTreeMap<String, String>,
         wants: BTreeMap<String, String>,
     ) -> PyResult<PyNettingPlan> {
-        let inner = self
-            .inner
-            .net_deadlocks(&holdings, &wants)
+        let inner_ref = &self.inner;
+        let inner = py
+            .allow_threads(|| inner_ref.net_deadlocks(&holdings, &wants))
+            .map_err(to_py_err)?;
+        Ok(PyNettingPlan { inner })
+    }
+
+    fn net_multi_deadlocks(
+        &self,
+        py: Python<'_>,
+        holdings: BTreeMap<String, Vec<String>>,
+        wants: BTreeMap<String, String>,
+    ) -> PyResult<PyNettingPlan> {
+        let inner_ref = &self.inner;
+        let inner = py
+            .allow_threads(|| inner_ref.net_multi_deadlocks(&holdings, &wants))
             .map_err(to_py_err)?;
         Ok(PyNettingPlan { inner })
     }
@@ -304,12 +473,31 @@ impl PyClearinghouse {
             .map_err(to_py_err)?;
         Ok(PyJubileeReport { inner })
     }
+
+    fn to_bytes<'py>(&self, py: Python<'py>) -> Bound<'py, PyBytes> {
+        PyBytes::new(py, &self.inner.to_bytes())
+    }
+
+    #[staticmethod]
+    fn from_bytes(data: &[u8]) -> PyResult<Self> {
+        let inner = CoreClearinghouse::from_bytes(data).map_err(to_py_err)?;
+        Ok(Self { inner })
+    }
+
+    fn __reduce__<'py>(&self, py: Python<'py>) -> PyResult<(PyObject, (Bound<'py, PyBytes>,))> {
+        let cls = py.get_type::<Self>();
+        let from_bytes = cls.getattr("from_bytes")?.unbind();
+        Ok((from_bytes, (self.to_bytes(py),)))
+    }
 }
 
 #[pymodule]
 fn _deror(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<PyResourceRequest>()?;
+    m.add_class::<PyBundleRequest>()?;
+    m.add_class::<PyValuationRequest>()?;
     m.add_class::<PyMatchResult>()?;
+    m.add_class::<PyBundleMatchResult>()?;
     m.add_class::<PyNettingPlan>()?;
     m.add_class::<PyJubileeReport>()?;
     m.add_class::<PyClearinghouse>()?;

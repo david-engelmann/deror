@@ -149,10 +149,11 @@ flowchart LR
 | Type / Method | Signature | Description |
 | :--- | :--- | :--- |
 | `ResourceRequest` | `(agent_id, preferences, bid)` | Ranked resource request bounded by agent's current Karma. |
-| `Clearinghouse` | `(initial_karma=100.0, demurrage_rate=0.05, max_karma=500.0)` | Non-monetary Karma ledger, matcher, deadlock netter & Jubilee engine. |
+| `Clearinghouse` | `(initial_karma=100.0, demurrage_rate=0.05, max_karma=500.0, rebate_debits=False)` | Non-monetary Karma ledger (with optional closed-loop Elokda rebates & `pickle` snapshots). |
 | `register_agent` / `karma_balance` / `credit_yield` | `(agent_id[, amount])` | Agent registration, balance query, and capped cooperative yield credit. |
-| `match_resources` | `(requests, capacities) -> MatchResult` | Returns `assignments`, `unmatched_agents`, `clearing_prices`, `debits`. |
-| `net_deadlocks` | `(holdings, wants) -> NettingPlan` | Returns vertex-disjoint atomic swap `cycles` and `agents_resolved`. |
+| `match_resources` / `match_walrasian` | `(requests, capacities) -> MatchResult` | Constrained Gale-Shapley DA (`ResourceRequest`) and truthful Kuhn–Munkres/VCG Walrasian auction (`ValuationRequest`). |
+| `match_bundles` | `(requests, capacities) -> BundleMatchResult` | Truthful Lehmann $\sqrt{\|S\|}$ all-or-nothing complementary lock allocation (`BundleRequest`). |
+| `net_deadlocks` / `net_multi_deadlocks` | `(holdings, wants) -> NettingPlan` | Single- and multi-lock Tarjan SCC + Johnson vertex-disjoint atomic swap `cycles`. |
 | `advance_epoch` / `proclaim_jubilee` | `(mode="reset_to_baseline", cap=None, haircut_rate=0.5) -> JubileeReport` | Exponential demurrage step and Jubilee inequality reset. |
 
 ---
@@ -163,7 +164,7 @@ Reproduce locally with `./.venv/bin/python benchmarks/bench_swarm_contention.py`
 
 ```text
 deror 20-Agent Swarm Contention Benchmark (200 epochs, 4 locks + 2 reviewer slots)
-Runtime: 60.50 ms
+Runtime: 15.30 ms
 ------------------------------------------------------------------------------
 Allocator                  p99 Urgent Wait   Deadlocks Netted  Starvation Rate
 ------------------------------------------------------------------------------
@@ -182,7 +183,7 @@ Static Priority Flag                4.0 ep                  0           86.00%
 | [**`assize`**](https://github.com/david-engelmann/assize) | Costly State Verification & Spot Audits | Routes actions across inspection tiers and catches deceptive high-score tails (`-75.0%` cost vs. static cutoffs). |
 | [**`ville`**](https://github.com/david-engelmann/ville) | Anytime-Valid Betting E-Processes | Continuous sequential evals & drift detection without peeking inflation (`-63.6%` samples, valid $\alpha \le 5\%$). |
 | [**`brierbook`**](https://github.com/david-engelmann/brierbook) | Correlation-Discounted LMSR & Truth Serum | Discounts correlated LLM judge clones and rewards calibrated minority experts (`82.2%` vs. `63.0%` majority vote). |
-| [**`kantor`**](https://github.com/david-engelmann/kantor) | Shadow-Price Context & Graph Compiler | Compiles dependency-closed 3-hop prompts with KV-cache & untrusted surcharges (`99.2%` utility at `18.7%` eff. cost). |
+| [**`kantor`**](https://github.com/david-engelmann/kantor) | Shadow-Price Context & Graph Compiler | Compiles dependency-closed 3-hop prompts with KV-cache & untrusted surcharges (`100.3%` utility at `19.0%` eff. cost). |
 | **`deror`** *(this repo)* | Karma Clearinghouse & Deadlock Netting | Non-monetary Gale-Shapley allocation, Tarjan/Johnson cycle netting & Jubilee (`1.0 ep` urgent p99, `0` lockouts). |
 
 ---

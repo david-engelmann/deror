@@ -2,11 +2,14 @@ from collections.abc import Mapping, Sequence
 from typing import Any, Literal, final
 
 __all__ = [
+    "BundleMatchResult",
+    "BundleRequest",
     "Clearinghouse",
     "JubileeReport",
     "MatchResult",
     "NettingPlan",
     "ResourceRequest",
+    "ValuationRequest",
 ]
 
 _JubileeModeName = Literal["reset_to_baseline", "progressive_haircut"]
@@ -28,6 +31,35 @@ class ResourceRequest:
     def __repr__(self) -> str: ...
 
 @final
+class BundleRequest:
+    def __new__(
+        cls,
+        agent_id: str,
+        resources: Sequence[str],
+        bid: float,
+    ) -> BundleRequest: ...
+    @property
+    def agent_id(self) -> str: ...
+    @property
+    def resources(self) -> list[str]: ...
+    @property
+    def bid(self) -> float: ...
+    def __repr__(self) -> str: ...
+
+@final
+class ValuationRequest:
+    def __new__(
+        cls,
+        agent_id: str,
+        valuations: Mapping[str, float],
+    ) -> ValuationRequest: ...
+    @property
+    def agent_id(self) -> str: ...
+    @property
+    def valuations(self) -> dict[str, float]: ...
+    def __repr__(self) -> str: ...
+
+@final
 class MatchResult:
     @property
     def assignments(self) -> dict[str, str]: ...
@@ -37,6 +69,18 @@ class MatchResult:
     def clearing_prices(self) -> dict[str, float]: ...
     @property
     def debits(self) -> dict[str, float]: ...
+    def __repr__(self) -> str: ...
+
+@final
+class BundleMatchResult:
+    @property
+    def granted_bundles(self) -> dict[str, list[str]]: ...
+    @property
+    def unmatched_agents(self) -> list[str]: ...
+    @property
+    def debits(self) -> dict[str, float]: ...
+    @property
+    def resource_utilization(self) -> dict[str, int]: ...
     def __repr__(self) -> str: ...
 
 @final
@@ -70,6 +114,7 @@ class Clearinghouse:
         initial_karma: float = 100.0,
         demurrage_rate: float = 0.05,
         max_karma: float = 500.0,
+        rebate_debits: bool = False,
     ) -> Clearinghouse: ...
     @property
     def initial_karma(self) -> float: ...
@@ -77,6 +122,8 @@ class Clearinghouse:
     def demurrage_rate(self) -> float: ...
     @property
     def max_karma(self) -> float: ...
+    @property
+    def rebate_debits(self) -> bool: ...
     @property
     def epoch(self) -> int: ...
     def register_agent(self, agent_id: str) -> None: ...
@@ -87,9 +134,24 @@ class Clearinghouse:
         requests: Sequence[ResourceRequest | Mapping[str, Any]],
         capacities: Mapping[str, int],
     ) -> MatchResult: ...
+    def match_walrasian(
+        self,
+        requests: Sequence[ValuationRequest],
+        capacities: Mapping[str, int],
+    ) -> MatchResult: ...
+    def match_bundles(
+        self,
+        requests: Sequence[BundleRequest],
+        capacities: Mapping[str, int],
+    ) -> BundleMatchResult: ...
     def net_deadlocks(
         self,
         holdings: Mapping[str, str],
+        wants: Mapping[str, str],
+    ) -> NettingPlan: ...
+    def net_multi_deadlocks(
+        self,
+        holdings: Mapping[str, Sequence[str]],
         wants: Mapping[str, str],
     ) -> NettingPlan: ...
     def advance_epoch(self) -> int: ...
@@ -99,3 +161,7 @@ class Clearinghouse:
         cap: float | None = None,
         haircut_rate: float = 0.5,
     ) -> JubileeReport: ...
+    def to_bytes(self) -> bytes: ...
+    @staticmethod
+    def from_bytes(data: bytes) -> Clearinghouse: ...
+    def __reduce__(self) -> tuple[Any, tuple[bytes]]: ...

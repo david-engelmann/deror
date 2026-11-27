@@ -1,10 +1,11 @@
 from __future__ import annotations
 
 import math
+import pickle
 import pytest
 
 import deror
-from deror import Clearinghouse, ResourceRequest
+from deror import BundleRequest, Clearinghouse, ResourceRequest, ValuationRequest
 
 
 def splitmix64(x: int) -> int:
@@ -35,7 +36,6 @@ def test_gale_shapley_stability_and_threshold_debits_randomized() -> None:
             bal = ch.credit_yield(aid, extra)
             initial_balances[aid] = bal
 
-            # Deterministic shuffle of preference subset
             prefs = list(resources)
             for k in range(len(prefs) - 1, 0, -1):
                 seed += 1
@@ -51,7 +51,6 @@ def test_gale_shapley_stability_and_threshold_debits_randomized() -> None:
         res = ch.match_resources(requests, capacities)
         req_map = {r.agent_id: r for r in requests}
 
-        # Verify capacities, debits, non-negative balances, and clearing_price <= winning bid
         holders_by_res: dict[str, list[ResourceRequest]] = {r: [] for r in resources}
         for aid, r_assigned in res.assignments.items():
             req = req_map[aid]
@@ -66,7 +65,6 @@ def test_gale_shapley_stability_and_threshold_debits_randomized() -> None:
         for r, cap in capacities.items():
             assert len(holders_by_res[r]) <= cap
 
-        # Brute-force stability check: zero blocking pairs (agent, resource)
         for req in requests:
             assigned = res.assignments.get(req.agent_id)
             cutoff_idx = (
@@ -77,6 +75,44 @@ def test_gale_shapley_stability_and_threshold_debits_randomized() -> None:
                 assert len(holders) == capacities[preferred_res]
                 for h in holders:
                     assert (h.bid > req.bid) or (h.bid == req.bid and h.agent_id < req.agent_id)
+
+
+def test_walrasian_vcg_lehmann_bundles_multi_lock_and_rebates() -> None:
+    ch = Clearinghouse(initial_karma=100.0, demurrage_rate=0.0, max_karma=500.0, rebate_debits=True)
+    for aid in ["a1", "a2", "a3"]:
+        ch.register_agent(aid)
+
+    v_reqs = [
+        ValuationRequest("a1", {"r0": 60.0, "r1": 50.0}),
+        ValuationRequest("a2", {"r0": 55.0, "r1": 10.0}),
+        ValuationRequest("a3", {"r0": 20.0}),
+    ]
+    w_res = ch.match_walrasian(v_reqs, {"r0": 1, "r1": 1})
+    assert w_res.assignments == {"a1": "r1", "a2": "r0"}
+    # Under rebate_debits=True, total Karma across all 3 agents stays at 300.0!
+    tot = sum(ch.karma_balance(aid) for aid in ["a1", "a2", "a3"])
+    assert math.isclose(tot, 300.0, abs_tol=1e-9)
+
+    b_reqs = [
+        BundleRequest("a1", ["r0", "r1"], bid=45.0),
+        BundleRequest("a2", ["r0"], bid=20.0),
+    ]
+    b_res = ch.match_bundles(b_reqs, {"r0": 1, "r1": 1})
+    assert b_res.granted_bundles == {"a1": ["r0", "r1"]}
+    assert math.isclose(b_res.debits["a1"], 20.0 * math.sqrt(2.0), abs_tol=1e-9)
+
+    # Multi-lock wait-for deadlock netting
+    m_plan = ch.net_multi_deadlocks(
+        {"a1": ["extra", "lock_0"], "a2": ["lock_1"]},
+        {"a1": "lock_1", "a2": "lock_0"},
+    )
+    assert m_plan.agents_resolved == 2
+    assert m_plan.cycles[0][0] == ("a1", "lock_0", "lock_1")
+
+    restored = pickle.loads(pickle.dumps(ch))
+    assert math.isclose(restored.karma_balance("a3"), ch.karma_balance("a3"), abs_tol=1e-12)
+    with pytest.raises(ValueError):
+        Clearinghouse.from_bytes(b"invalid")
 
 
 def test_cycle_netting_closed_disjoint_and_atomic_satisfaction() -> None:
@@ -92,10 +128,10 @@ def test_cycle_netting_closed_disjoint_and_atomic_satisfaction() -> None:
     wants = {
         "a0": "lock_1",
         "a1": "lock_2",
-        "a2": "lock_0",  # 3-cycle: a0 -> a1 -> a2 -> a0
+        "a2": "lock_0",
         "b0": "lock_4",
-        "b1": "lock_3",  # 2-cycle: b0 <-> b1
-        "chain_tail": "lock_0",  # non-cyclic incoming edge, must not be included
+        "b1": "lock_3",
+        "chain_tail": "lock_0",
     }
 
     plan = ch.net_deadlocks(holdings, wants)
@@ -115,7 +151,6 @@ def test_cycle_netting_closed_disjoint_and_atomic_satisfaction() -> None:
             next_aid, next_rel, _ = cyc[(idx + 1) % len(cyc)]
             assert acq_res == next_rel
             assert holdings[next_aid] == acq_res
-        # Execute atomic swap for this cycle
         for aid, _rel, acq in cyc:
             sim_holdings[aid] = acq
 
@@ -128,7 +163,6 @@ def test_demurrage_and_jubilee_bound_karma_over_1000_epochs() -> None:
     for i in range(5):
         ch.register_agent(f"a{i}")
 
-    # Verify non-transferability: no transfer API exists on Clearinghouse
     assert not hasattr(ch, "transfer")
     assert not hasattr(ch, "transfer_karma")
 
@@ -170,11 +204,12 @@ def test_validation_errors_mapped_to_value_error() -> None:
     with pytest.raises(ValueError):
         ch.credit_yield("a1", float("nan"))
 
-    # Over-bidding balance raises ValueError
     with pytest.raises(ValueError):
         ch.match_resources([ResourceRequest("a1", ["r1"], 60.0)], {"r1": 1})
     with pytest.raises(ValueError):
         ch.match_resources([ResourceRequest("a1", ["unknown_res"], 10.0)], {"r1": 1})
+    with pytest.raises(ValueError):
+        BundleRequest("a1", [], 10.0)
     with pytest.raises(ValueError):
         ch.proclaim_jubilee(mode="progressive_haircut", cap=None)
     with pytest.raises(ValueError):
@@ -202,16 +237,17 @@ def test_dict_request_parity_zero_capacity_and_maximal_cycle_packing() -> None:
     assert r_obj.assignments == r_dict.assignments == {"a1": "r_ok"}
     assert r_obj.clearing_prices["r_zero"] == 40.0
     assert r_obj.clearing_prices["r_ok"] == 25.0
-
-    # Empty deadlock graph and overlapping 4-cycle vs 2-cycle maximal coverage check
     assert ch1.net_deadlocks({}, {}).agents_resolved == 0
 
 
 def test_public_exports() -> None:
     assert set(deror.__all__) == {
+        "BundleMatchResult",
+        "BundleRequest",
         "Clearinghouse",
         "JubileeReport",
         "MatchResult",
         "NettingPlan",
         "ResourceRequest",
+        "ValuationRequest",
     }

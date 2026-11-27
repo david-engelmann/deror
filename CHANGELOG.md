@@ -5,6 +5,14 @@ All notable changes to `deror` are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.2.0] - 2026-11-27
+
+### Added
+- Truthful Lehmann–O'Callaghan–Shoham (2002) single-minded atomic bundle matching (`BundleRequest`, `match_bundles`) with $\sqrt{|S|}$ density ranking and exact critical threshold debits.
+- Kuhn–Munkres / VCG minimum-price Walrasian unit-demand auction (`ValuationRequest`, `match_walrasian`) over per-resource Karma valuation vectors.
+- Multi-lock wait-for deadlock cycle netting (`net_multi_deadlocks`) with Karma-weighted tie-breaking.
+- Optional closed-loop Elokda Karma debit rebates (`rebate_debits`), Python GIL release (`py.allow_threads`), and deterministic binary snapshots (`to_bytes` / `from_bytes` + `pickle` support).
+
 ## [0.1.0] - 2026-11-27
 
 ### Added

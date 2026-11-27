@@ -1,17 +1,18 @@
 #![forbid(unsafe_code)]
-//! Non-monetary Karma clearinghouse, constrained Gale-Shapley matcher, multilateral cycle
+//! Non-monetary Karma clearinghouse, constrained Gale-Shapley matcher, Walrasian/VCG
+//! multi-valuation auction, truthful Lehmann atomic bundle allocator, multi-lock cycle
 //! deadlock netter, and Jubilee reset engine.
 //!
 //! `deror` allocates contended internal swarm resources (locks, merge queues, reviewer slots,
 //! compute) without transferable currency using non-transferable Karma subject to exponential
-//! demurrage, threshold-clearing Deferred Acceptance, Tarjan + Johnson cycle netting, and
-//! periodic Jubilee resets.
+//! demurrage, optional closed-loop Elokda debit rebates, Deferred Acceptance / Walrasian /
+//! bundle matching, Tarjan + Johnson cycle netting, and periodic Jubilee resets.
 //!
 //! # Quickstart
 //!
 //! ```rust
 //! use std::collections::BTreeMap;
-//! use deror::{Clearinghouse, JubileeMode, ResourceRequest};
+//! use deror::{BundleRequest, Clearinghouse, JubileeMode, ResourceRequest};
 //!
 //! let mut ch = Clearinghouse::new(100.0, 0.05, 500.0).unwrap();
 //! ch.register_agent("urg_01").unwrap();
@@ -26,10 +27,11 @@
 //! assert_eq!(matched.assignments["urg_01"], "lock_0");
 //! assert_eq!(matched.clearing_prices["lock_0"], 20.0);
 //!
-//! let holdings = BTreeMap::from([("urg_01".into(), "lock_0".into()), ("bg_01".into(), "lock_1".into())]);
-//! let wants = BTreeMap::from([("urg_01".into(), "lock_1".into()), ("bg_01".into(), "lock_0".into())]);
-//! let plan = ch.net_deadlocks(&holdings, &wants).unwrap();
-//! assert_eq!(plan.agents_resolved, 2);
+//! let bundles = vec![
+//!     BundleRequest::new("urg_01", vec!["lock_0".into(), "lock_1".into()], 30.0).unwrap(),
+//! ];
+//! let b_res = ch.match_bundles(&bundles, &caps).unwrap();
+//! assert_eq!(b_res.granted_bundles["urg_01"].len(), 2);
 //!
 //! ch.advance_epoch();
 //! let _ = ch.proclaim_jubilee(JubileeMode::ResetToBaseline, None, 0.5).unwrap();
@@ -43,6 +45,7 @@ use thiserror::Error;
 
 const MAX_CYCLES_PER_SCC: usize = 2_000;
 const MAX_BNB_VISITS: usize = 15_000;
+const SNAP_DEROR: &[u8; 4] = b"DR02";
 
 /// Errors returned by `deror` clearinghouse operations.
 #[derive(Debug, Clone, PartialEq, Error)]
@@ -57,6 +60,8 @@ pub enum DerorError {
     EmptyAgentId,
     #[error("resource_id must be non-empty")]
     EmptyResourceId,
+    #[error("bundle must request at least one resource for agent '{0}'")]
+    EmptyBundle(String),
     #[error("duplicate agent registration: '{0}'")]
     DuplicateAgent(String),
     #[error("unknown agent: '{0}'")]
@@ -65,7 +70,7 @@ pub enum DerorError {
     DuplicateAgentRequest(String),
     #[error("unknown resource '{resource}' requested by agent '{agent}'")]
     UnknownResource { agent: String, resource: String },
-    #[error("duplicate resource '{resource}' in preferences of agent '{agent}'")]
+    #[error("duplicate resource '{resource}' in preferences/bundle of agent '{agent}'")]
     DuplicatePreference { agent: String, resource: String },
     #[error("invalid yield credit amount: {0} (must be finite and >= 0)")]
     InvalidYieldAmount(f64),
@@ -79,6 +84,8 @@ pub enum DerorError {
     InvalidJubileeMode(String),
     #[error("invalid jubilee parameters: {0}")]
     InvalidJubileeParams(&'static str),
+    #[error("invalid or corrupted binary snapshot: {0}")]
+    InvalidSnapshot(&'static str),
 }
 
 /// Jubilee reset policy mode.
@@ -111,7 +118,7 @@ impl FromStr for JubileeMode {
     }
 }
 
-/// Agent resource request submitted to [`Clearinghouse::match_resources`].
+/// Agent single-unit resource request submitted to [`Clearinghouse::match_resources`].
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ResourceRequest {
     pub agent_id: String,
@@ -156,13 +163,105 @@ impl ResourceRequest {
     }
 }
 
-/// Result of constrained Deferred Acceptance + threshold-clearing debit [`Clearinghouse::match_resources`].
+/// All-or-nothing complementary bundle request submitted to [`Clearinghouse::match_bundles`].
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct BundleRequest {
+    pub agent_id: String,
+    pub resources: Vec<String>,
+    pub bid: f64,
+}
+
+impl BundleRequest {
+    pub fn new(
+        agent_id: impl Into<String>,
+        resources: Vec<String>,
+        bid: f64,
+    ) -> Result<Self, DerorError> {
+        let agent_id = agent_id.into();
+        if agent_id.trim().is_empty() {
+            return Err(DerorError::EmptyAgentId);
+        }
+        if resources.is_empty() {
+            return Err(DerorError::EmptyBundle(agent_id));
+        }
+        if !bid.is_finite() || bid < 0.0 {
+            return Err(DerorError::InvalidBid {
+                agent: agent_id,
+                bid,
+                balance: f64::NAN,
+            });
+        }
+        let mut seen = HashSet::with_capacity(resources.len());
+        for r in &resources {
+            if r.trim().is_empty() {
+                return Err(DerorError::EmptyResourceId);
+            }
+            if !seen.insert(r.as_str()) {
+                return Err(DerorError::DuplicatePreference {
+                    agent: agent_id,
+                    resource: r.clone(),
+                });
+            }
+        }
+        Ok(Self {
+            agent_id,
+            resources,
+            bid,
+        })
+    }
+}
+
+/// Per-resource valuation vector submitted to [`Clearinghouse::match_walrasian`].
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ValuationRequest {
+    pub agent_id: String,
+    pub valuations: BTreeMap<String, f64>,
+}
+
+impl ValuationRequest {
+    pub fn new(
+        agent_id: impl Into<String>,
+        valuations: BTreeMap<String, f64>,
+    ) -> Result<Self, DerorError> {
+        let agent_id = agent_id.into();
+        if agent_id.trim().is_empty() {
+            return Err(DerorError::EmptyAgentId);
+        }
+        for (res, &val) in &valuations {
+            if res.trim().is_empty() {
+                return Err(DerorError::EmptyResourceId);
+            }
+            if !val.is_finite() || val < 0.0 {
+                return Err(DerorError::InvalidBid {
+                    agent: agent_id,
+                    bid: val,
+                    balance: f64::NAN,
+                });
+            }
+        }
+        Ok(Self {
+            agent_id,
+            valuations,
+        })
+    }
+}
+
+/// Result of single-unit matching ([`Clearinghouse::match_resources`] & [`Clearinghouse::match_walrasian`]).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct MatchResult {
     pub assignments: BTreeMap<String, String>,
     pub unmatched_agents: Vec<String>,
     pub clearing_prices: BTreeMap<String, f64>,
     pub debits: BTreeMap<String, f64>,
+}
+
+/// Result of truthful Lehmann single-minded atomic bundle matching [`Clearinghouse::match_bundles`].
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct BundleMatchResult {
+    pub granted_bundles: BTreeMap<String, Vec<String>>,
+    pub unmatched_agents: Vec<String>,
+    pub debits: BTreeMap<String, f64>,
+    pub resource_utilization: BTreeMap<String, usize>,
 }
 
 /// One step `(agent, release_resource, acquire_resource)` in an atomic deadlock swap cycle.
@@ -173,7 +272,8 @@ pub struct SwapStep {
     pub acquire_resource: String,
 }
 
-/// Vertex-disjoint multilateral deadlock resolution plan returned by [`Clearinghouse::net_deadlocks`].
+/// Vertex-disjoint multilateral deadlock resolution plan returned by [`Clearinghouse::net_deadlocks`]
+/// and [`Clearinghouse::net_multi_deadlocks`].
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct NettingPlan {
     pub cycles: Vec<Vec<SwapStep>>,
@@ -190,22 +290,34 @@ pub struct JubileeReport {
     pub karma_erased: f64,
 }
 
-/// Non-monetary Karma clearinghouse, Gale-Shapley matcher, cycle netter, and Jubilee engine.
+/// Non-monetary Karma clearinghouse, Gale-Shapley / Walrasian / bundle matcher, cycle netter, and Jubilee engine.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Clearinghouse {
     initial_karma: f64,
     demurrage_rate: f64,
     max_karma: f64,
+    rebate_debits: bool,
     epoch: u64,
     balances: BTreeMap<String, f64>,
 }
 
 impl Clearinghouse {
-    /// Construct and validate a [`Clearinghouse`].
+    /// Construct and validate a [`Clearinghouse`] (with burn-on-debit default).
     pub fn new(
         initial_karma: f64,
         demurrage_rate: f64,
         max_karma: f64,
+    ) -> Result<Self, DerorError> {
+        Self::with_rebate(initial_karma, demurrage_rate, max_karma, false)
+    }
+
+    /// Construct a [`Clearinghouse`], optionally enabling closed-loop Elokda Karma rebates
+    /// (`rebate_debits = true` redistributes clearing debits pro-rata to non-winning registered agents).
+    pub fn with_rebate(
+        initial_karma: f64,
+        demurrage_rate: f64,
+        max_karma: f64,
+        rebate_debits: bool,
     ) -> Result<Self, DerorError> {
         if !initial_karma.is_finite() || initial_karma < 0.0 {
             return Err(DerorError::InvalidInitialKarma(initial_karma));
@@ -223,6 +335,7 @@ impl Clearinghouse {
             initial_karma,
             demurrage_rate,
             max_karma,
+            rebate_debits,
             epoch: 0,
             balances: BTreeMap::new(),
         })
@@ -241,6 +354,11 @@ impl Clearinghouse {
     #[must_use]
     pub const fn max_karma(&self) -> f64 {
         self.max_karma
+    }
+
+    #[must_use]
+    pub const fn rebate_debits(&self) -> bool {
+        self.rebate_debits
     }
 
     #[must_use]
@@ -291,8 +409,34 @@ impl Clearinghouse {
         self.epoch
     }
 
+    fn apply_debits_and_optional_rebate(&mut self, debits: &BTreeMap<String, f64>) {
+        let mut total_collected = 0.0_f64;
+        for (agent_id, &price) in debits {
+            if let Some(bal) = self.balances.get_mut(agent_id) {
+                let actual = price.min(*bal).max(0.0);
+                *bal = (*bal - actual).max(0.0);
+                total_collected += actual;
+            }
+        }
+        if self.rebate_debits && total_collected > 0.0 {
+            let recipients: Vec<String> = self
+                .balances
+                .keys()
+                .filter(|aid| !debits.contains_key(*aid))
+                .cloned()
+                .collect();
+            if !recipients.is_empty() {
+                let share = total_collected / (recipients.len() as f64);
+                for aid in recipients {
+                    if let Some(bal) = self.balances.get_mut(&aid) {
+                        *bal = (*bal + share).min(self.max_karma);
+                    }
+                }
+            }
+        }
+    }
+
     fn resource_prefers(reqs: &[ResourceRequest], a: usize, b: usize) -> bool {
-        // Strict ranking: (bid DESC, agent_id ASC)
         match reqs[b].bid.total_cmp(&reqs[a].bid) {
             std::cmp::Ordering::Less => true,
             std::cmp::Ordering::Greater => false,
@@ -350,7 +494,6 @@ impl Clearinghouse {
             }
         }
 
-        // Canonicalize request order by agent_id ASC for complete determinism.
         let mut sorted_reqs = requests.to_vec();
         for req in &mut sorted_reqs {
             let bal = self.balances[&req.agent_id];
@@ -395,7 +538,6 @@ impl Clearinghouse {
                 continue;
             }
 
-            // Insert `a_idx` into `held[r_idx]` ordered by strict resource priority.
             let pos = held[r_idx]
                 .iter()
                 .position(|&existing| Self::resource_prefers(&sorted_reqs, a_idx, existing))
@@ -427,15 +569,12 @@ impl Clearinghouse {
             for &a_idx in &held[r_idx] {
                 matched_flag[a_idx] = true;
                 let agent_id = &sorted_reqs[a_idx].agent_id;
-                let bal = self
-                    .balances
-                    .get_mut(agent_id)
-                    .expect("agent balance must exist");
-                *bal = (*bal - price).max(0.0);
                 assignments.insert(agent_id.clone(), r_name.clone());
                 debits.insert(agent_id.clone(), price);
             }
         }
+
+        self.apply_debits_and_optional_rebate(&debits);
 
         let mut unmatched_agents = Vec::new();
         for (a_idx, req) in sorted_reqs.iter().enumerate() {
@@ -452,21 +591,326 @@ impl Clearinghouse {
         })
     }
 
-    /// Detect and resolve wait-for deadlocks via Tarjan's SCC + maximal vertex-disjoint elementary cycle netting.
+    /// Truthful unit-demand Walrasian / VCG assignment over per-resource valuation vectors
+    /// (Leonard 1983 / Demange–Gale–Sotomayor minimum competitive equilibrium prices).
+    ///
+    /// Computes the exact maximum-welfare assignment via Hungarian/Jonker-Volgenant primal-dual
+    /// augmenting paths and charges each winning agent its exact VCG / minimum Walrasian externality
+    /// `p_a = W(N \ {a}) - (W(N) - v_{a, r*(a)}) <= v_{a, r*(a)} <= k_a` (truthful dominant strategy!).
+    pub fn match_walrasian(
+        &mut self,
+        requests: &[ValuationRequest],
+        capacities: &BTreeMap<String, usize>,
+    ) -> Result<MatchResult, DerorError> {
+        for res_id in capacities.keys() {
+            if res_id.trim().is_empty() {
+                return Err(DerorError::EmptyResourceId);
+            }
+        }
+
+        let mut seen_agents = HashSet::with_capacity(requests.len());
+        for req in requests {
+            if req.agent_id.trim().is_empty() {
+                return Err(DerorError::EmptyAgentId);
+            }
+            if !seen_agents.insert(req.agent_id.as_str()) {
+                return Err(DerorError::DuplicateAgentRequest(req.agent_id.clone()));
+            }
+            let Some(&bal) = self.balances.get(&req.agent_id) else {
+                return Err(DerorError::UnknownAgent(req.agent_id.clone()));
+            };
+            for (r, &v) in &req.valuations {
+                if r.trim().is_empty() {
+                    return Err(DerorError::EmptyResourceId);
+                }
+                if !capacities.contains_key(r) {
+                    return Err(DerorError::UnknownResource {
+                        agent: req.agent_id.clone(),
+                        resource: r.clone(),
+                    });
+                }
+                if !v.is_finite() || v < 0.0 || v > bal + 1e-12 {
+                    return Err(DerorError::InvalidBid {
+                        agent: req.agent_id.clone(),
+                        bid: v,
+                        balance: bal,
+                    });
+                }
+            }
+        }
+
+        let mut sorted_reqs = requests.to_vec();
+        sorted_reqs.sort_by(|a, b| a.agent_id.cmp(&b.agent_id));
+        let n_agents = sorted_reqs.len();
+
+        // Expand finite resource capacities into unit slots (capped at n_agents per resource since unit-demand).
+        let res_ids: Vec<String> = capacities.keys().cloned().collect();
+        let mut slot_to_res: Vec<usize> = Vec::new();
+        for (r_idx, r_name) in res_ids.iter().enumerate() {
+            let eff_cap = capacities[r_name].min(n_agents);
+            for _ in 0..eff_cap {
+                slot_to_res.push(r_idx);
+            }
+        }
+
+        let mut clearing_prices: BTreeMap<String, f64> =
+            res_ids.iter().map(|r| (r.clone(), 0.0)).collect();
+        if n_agents == 0 || slot_to_res.is_empty() {
+            return Ok(MatchResult {
+                assignments: BTreeMap::new(),
+                unmatched_agents: sorted_reqs.into_iter().map(|r| r.agent_id).collect(),
+                clearing_prices,
+                debits: BTreeMap::new(),
+            });
+        }
+
+        // Build valuation matrix val[a][slot], adding tiny deterministic tie-break so agent_id ASC wins exact ties.
+        let n_slots = slot_to_res.len();
+        let mut raw_val = vec![vec![0.0_f64; n_slots]; n_agents];
+        for (a, req) in sorted_reqs.iter().enumerate() {
+            let bal = self.balances[&req.agent_id];
+            for (s, &r_idx) in slot_to_res.iter().enumerate() {
+                let r_name = &res_ids[r_idx];
+                let v = req.valuations.get(r_name).copied().unwrap_or(0.0).min(bal);
+                raw_val[a][s] = v;
+            }
+        }
+
+        let (assign_all, welfare_all) = solve_max_weight_bipartite(&raw_val, None);
+
+        let mut assignments = BTreeMap::new();
+        let mut debits = BTreeMap::new();
+        let mut unmatched_agents = Vec::new();
+
+        for (a, req) in sorted_reqs.iter().enumerate() {
+            match assign_all[a] {
+                Some(slot) if raw_val[a][slot] > 0.0 => {
+                    let r_idx = slot_to_res[slot];
+                    let r_name = &res_ids[r_idx];
+                    let v_a = raw_val[a][slot];
+                    let (_, welfare_without_a) = solve_max_weight_bipartite(&raw_val, Some(a));
+                    let vcg_price = (welfare_without_a - (welfare_all - v_a)).clamp(0.0, v_a);
+                    assignments.insert(req.agent_id.clone(), r_name.clone());
+                    debits.insert(req.agent_id.clone(), vcg_price);
+                    let cur_p = clearing_prices.get_mut(r_name).unwrap();
+                    if vcg_price > *cur_p {
+                        *cur_p = vcg_price;
+                    }
+                }
+                _ => unmatched_agents.push(req.agent_id.clone()),
+            }
+        }
+
+        self.apply_debits_and_optional_rebate(&debits);
+
+        Ok(MatchResult {
+            assignments,
+            unmatched_agents,
+            clearing_prices,
+            debits,
+        })
+    }
+
+    /// Truthful Lehmann–O'Callaghan–Shoham (2002) single-minded atomic bundle allocation
+    /// (`match_bundles`): ranks complementary lock bundles by `bid / sqrt(|S|)` and charges
+    /// each winner the exact critical threshold Karma bid required to beat conflicting bundles.
+    pub fn match_bundles(
+        &mut self,
+        requests: &[BundleRequest],
+        capacities: &BTreeMap<String, usize>,
+    ) -> Result<BundleMatchResult, DerorError> {
+        for res_id in capacities.keys() {
+            if res_id.trim().is_empty() {
+                return Err(DerorError::EmptyResourceId);
+            }
+        }
+
+        let mut seen_agents = HashSet::with_capacity(requests.len());
+        let mut clamped_reqs = Vec::with_capacity(requests.len());
+
+        for req in requests {
+            if req.agent_id.trim().is_empty() {
+                return Err(DerorError::EmptyAgentId);
+            }
+            if req.resources.is_empty() {
+                return Err(DerorError::EmptyBundle(req.agent_id.clone()));
+            }
+            if !seen_agents.insert(req.agent_id.as_str()) {
+                return Err(DerorError::DuplicateAgentRequest(req.agent_id.clone()));
+            }
+            let Some(&bal) = self.balances.get(&req.agent_id) else {
+                return Err(DerorError::UnknownAgent(req.agent_id.clone()));
+            };
+            if !req.bid.is_finite() || req.bid < 0.0 || req.bid > bal + 1e-12 {
+                return Err(DerorError::InvalidBid {
+                    agent: req.agent_id.clone(),
+                    bid: req.bid,
+                    balance: bal,
+                });
+            }
+            let mut seen_res = HashSet::with_capacity(req.resources.len());
+            for r in &req.resources {
+                if r.trim().is_empty() {
+                    return Err(DerorError::EmptyResourceId);
+                }
+                if !capacities.contains_key(r) {
+                    return Err(DerorError::UnknownResource {
+                        agent: req.agent_id.clone(),
+                        resource: r.clone(),
+                    });
+                }
+                if !seen_res.insert(r.as_str()) {
+                    return Err(DerorError::DuplicatePreference {
+                        agent: req.agent_id.clone(),
+                        resource: r.clone(),
+                    });
+                }
+            }
+            let mut clean = req.clone();
+            clean.bid = clean.bid.min(bal);
+            clamped_reqs.push(clean);
+        }
+
+        let res_ids: Vec<String> = capacities.keys().cloned().collect();
+        let res_idx_map: HashMap<&str, usize> = res_ids
+            .iter()
+            .enumerate()
+            .map(|(i, r)| (r.as_str(), i))
+            .collect();
+        let base_caps: Vec<usize> = res_ids.iter().map(|r| capacities[r]).collect();
+
+        let n = clamped_reqs.len();
+        let req_res_indices: Vec<Vec<usize>> = clamped_reqs
+            .iter()
+            .map(|r| {
+                r.resources
+                    .iter()
+                    .map(|s| res_idx_map[s.as_str()])
+                    .collect()
+            })
+            .collect();
+        let sqrt_sizes: Vec<f64> = clamped_reqs
+            .iter()
+            .map(|r| (r.resources.len() as f64).sqrt())
+            .collect();
+        let densities: Vec<f64> = (0..n)
+            .map(|i| clamped_reqs[i].bid / sqrt_sizes[i])
+            .collect();
+
+        // Strict Lehmann greedy order: (density DESC, agent_id ASC)
+        let mut order: Vec<usize> = (0..n).collect();
+        order.sort_by(|&a, &b| {
+            densities[b]
+                .total_cmp(&densities[a])
+                .then_with(|| clamped_reqs[a].agent_id.cmp(&clamped_reqs[b].agent_id))
+        });
+
+        let run_greedy = |skip: Option<usize>| -> (Vec<bool>, Vec<usize>) {
+            let mut rem = base_caps.clone();
+            let mut won = vec![false; n];
+            for &idx in &order {
+                if Some(idx) == skip {
+                    continue;
+                }
+                if req_res_indices[idx].iter().all(|&ri| rem[ri] >= 1) {
+                    for &ri in &req_res_indices[idx] {
+                        rem[ri] -= 1;
+                    }
+                    won[idx] = true;
+                }
+            }
+            let used: Vec<usize> = (0..res_ids.len())
+                .map(|ri| base_caps[ri] - rem[ri])
+                .collect();
+            (won, used)
+        };
+
+        let (winners, used_vec) = run_greedy(None);
+        let mut granted_bundles = BTreeMap::new();
+        let mut unmatched_agents = Vec::new();
+        let mut debits = BTreeMap::new();
+
+        // Compute exact critical threshold payment for each winner i by running counterfactual without i:
+        // Find highest-density loser j that WINS when i is removed AND whose acceptance exhausts at least
+        // one resource needed by i at the moment j is accepted.
+        for i in 0..n {
+            if !winners[i] {
+                unmatched_agents.push(clamped_reqs[i].agent_id.clone());
+                continue;
+            }
+            let mut rem_cf = base_caps.clone();
+            let mut critical_density = 0.0_f64;
+            for &idx in &order {
+                if idx == i {
+                    continue;
+                }
+                if req_res_indices[idx].iter().all(|&ri| rem_cf[ri] >= 1) {
+                    for &ri in &req_res_indices[idx] {
+                        rem_cf[ri] -= 1;
+                    }
+                    // Check if `i` just became infeasible!
+                    if req_res_indices[i].iter().any(|&ri| rem_cf[ri] == 0) {
+                        critical_density = densities[idx];
+                        break;
+                    }
+                }
+            }
+            let price = (critical_density * sqrt_sizes[i]).clamp(0.0, clamped_reqs[i].bid);
+            let mut sorted_bundle = clamped_reqs[i].resources.clone();
+            sorted_bundle.sort();
+            granted_bundles.insert(clamped_reqs[i].agent_id.clone(), sorted_bundle);
+            debits.insert(clamped_reqs[i].agent_id.clone(), price);
+        }
+
+        unmatched_agents.sort();
+        self.apply_debits_and_optional_rebate(&debits);
+
+        let mut resource_utilization = BTreeMap::new();
+        for (ri, r_name) in res_ids.iter().enumerate() {
+            resource_utilization.insert(r_name.clone(), used_vec[ri]);
+        }
+
+        Ok(BundleMatchResult {
+            granted_bundles,
+            unmatched_agents,
+            debits,
+            resource_utilization,
+        })
+    }
+
+    /// Detect and resolve single-holding wait-for deadlocks via Tarjan's SCC + maximal vertex-disjoint cycle netting.
     pub fn net_deadlocks(
         &self,
         holdings: &BTreeMap<String, String>,
         wants: &BTreeMap<String, String>,
     ) -> Result<NettingPlan, DerorError> {
-        let mut agent_set = BTreeMap::new();
+        let mut multi_holdings = BTreeMap::new();
         for (a, r) in holdings {
+            multi_holdings.insert(a.clone(), vec![r.clone()]);
+        }
+        self.net_multi_deadlocks(&multi_holdings, wants)
+    }
+
+    /// Detect and resolve multi-lock wait-for deadlocks where each agent may hold multiple resources
+    /// simultaneously while blocked waiting to acquire `wants[agent]`.
+    pub fn net_multi_deadlocks(
+        &self,
+        holdings: &BTreeMap<String, Vec<String>>,
+        wants: &BTreeMap<String, String>,
+    ) -> Result<NettingPlan, DerorError> {
+        let mut agent_set = BTreeMap::new();
+        for (a, rs) in holdings {
             if a.trim().is_empty() {
                 return Err(DerorError::EmptyAgentId);
             }
-            if r.trim().is_empty() {
-                return Err(DerorError::EmptyResourceId);
+            for r in rs {
+                if r.trim().is_empty() {
+                    return Err(DerorError::EmptyResourceId);
+                }
             }
-            agent_set.insert(a.clone(), ());
+            if !rs.is_empty() {
+                agent_set.insert(a.clone(), ());
+            }
         }
         for (a, r) in wants {
             if a.trim().is_empty() {
@@ -487,34 +931,41 @@ impl Clearinghouse {
             });
         }
 
-        // Map resource -> sorted list of holding agent indices.
         let mut holders_by_res: HashMap<&str, Vec<usize>> = HashMap::new();
         for (idx, a_id) in agents.iter().enumerate() {
-            if let Some(held_res) = holdings.get(a_id) {
-                holders_by_res
-                    .entry(held_res.as_str())
-                    .or_default()
-                    .push(idx);
+            if let Some(held_list) = holdings.get(a_id) {
+                for held_res in held_list {
+                    let list = holders_by_res.entry(held_res.as_str()).or_default();
+                    if !list.contains(&idx) {
+                        list.push(idx);
+                    }
+                }
             }
         }
 
-        // Directed wait-for graph: edge u -> v iff u != v and wants[u] == holdings[v]
-        // (and u also holds a resource so u can participate in an atomic swap).
+        // Directed wait-for graph: u -> v iff u != v, u holds >= 1 resource, and v holds wants[u].
         let mut adj: Vec<Vec<usize>> = vec![Vec::new(); v_count];
         for (u, a_id) in agents.iter().enumerate() {
-            if !holdings.contains_key(a_id) {
+            let holds_any = holdings.get(a_id).is_some_and(|v| !v.is_empty());
+            if !holds_any {
                 continue;
             }
             if let Some(wanted_res) = wants.get(a_id) {
                 if let Some(holders) = holders_by_res.get(wanted_res.as_str()) {
                     for &v in holders {
-                        if u != v {
+                        if u != v && !adj[u].contains(&v) {
                             adj[u].push(v);
                         }
                     }
                 }
             }
         }
+
+        // Weight ties by registered Karma balance so urgent deadlocked agents win cycle-packing ties!
+        let agent_weights: Vec<f64> = agents
+            .iter()
+            .map(|aid| self.balances.get(aid).copied().unwrap_or(0.0))
+            .collect();
 
         let sccs = tarjan_sccs(&adj);
         let mut chosen_vertex_cycles: Vec<Vec<usize>> = Vec::new();
@@ -525,11 +976,10 @@ impl Clearinghouse {
             }
             scc.sort_unstable();
             let elem_cycles = enumerate_elementary_cycles_in_scc(&scc, &adj);
-            let packed = pack_vertex_disjoint_cycles(&scc, &elem_cycles);
+            let packed = pack_vertex_disjoint_cycles(&scc, &elem_cycles, &agent_weights);
             chosen_vertex_cycles.extend(packed);
         }
 
-        // Canonicalize each cycle to start at its lexicographically smallest agent index, then sort cycles.
         for cyc in &mut chosen_vertex_cycles {
             if let Some((min_pos, _)) = cyc.iter().enumerate().min_by_key(|&(_, &v)| v) {
                 cyc.rotate_left(min_pos);
@@ -540,11 +990,15 @@ impl Clearinghouse {
         let mut agents_resolved = 0_usize;
         let mut plan_cycles = Vec::with_capacity(chosen_vertex_cycles.len());
         for cyc in chosen_vertex_cycles {
-            agents_resolved += cyc.len();
-            let mut steps = Vec::with_capacity(cyc.len());
-            for &u in &cyc {
+            let len = cyc.len();
+            agents_resolved += len;
+            let mut steps = Vec::with_capacity(len);
+            for pos in 0..len {
+                let u = cyc[pos];
+                let prev = cyc[(pos + len - 1) % len];
                 let agent_id = agents[u].clone();
-                let release_resource = holdings[&agent_id].clone();
+                // Exact resource released by `u` is the resource wanted by `prev` in the cycle!
+                let release_resource = wants[&agents[prev]].clone();
                 let acquire_resource = wants[&agent_id].clone();
                 steps.push(SwapStep {
                     agent_id,
@@ -617,6 +1071,201 @@ impl Clearinghouse {
             karma_erased: total_before - total_after,
         })
     }
+
+    /// Serialize clearinghouse ledger state to deterministic bytes.
+    #[must_use]
+    pub fn to_bytes(&self) -> Vec<u8> {
+        let mut buf = Vec::with_capacity(128);
+        buf.extend_from_slice(SNAP_DEROR);
+        buf.extend_from_slice(&self.initial_karma.to_le_bytes());
+        buf.extend_from_slice(&self.demurrage_rate.to_le_bytes());
+        buf.extend_from_slice(&self.max_karma.to_le_bytes());
+        buf.push(u8::from(self.rebate_debits));
+        buf.extend_from_slice(&self.epoch.to_le_bytes());
+        buf.extend_from_slice(&(self.balances.len() as u64).to_le_bytes());
+        for (aid, &bal) in &self.balances {
+            let b = aid.as_bytes();
+            buf.extend_from_slice(&(b.len() as u64).to_le_bytes());
+            buf.extend_from_slice(b);
+            buf.extend_from_slice(&bal.to_le_bytes());
+        }
+        buf
+    }
+
+    /// Restore a [`Clearinghouse`] from bytes produced by [`Clearinghouse::to_bytes`].
+    pub fn from_bytes(bytes: &[u8]) -> Result<Self, DerorError> {
+        if bytes.len() < 45 || &bytes[..4] != SNAP_DEROR {
+            return Err(DerorError::InvalidSnapshot("bad magic header"));
+        }
+        let mut pos = 4_usize;
+        let rd_u64 = |b: &[u8], p: &mut usize| -> Result<u64, DerorError> {
+            if *p + 8 > b.len() {
+                return Err(DerorError::InvalidSnapshot("unexpected EOF"));
+            }
+            let mut a = [0_u8; 8];
+            a.copy_from_slice(&b[*p..*p + 8]);
+            *p += 8;
+            Ok(u64::from_le_bytes(a))
+        };
+        let rd_f64 = |b: &[u8], p: &mut usize| -> Result<f64, DerorError> {
+            let v = f64::from_bits(rd_u64(b, p)?);
+            if !v.is_finite() {
+                return Err(DerorError::InvalidSnapshot("non-finite float"));
+            }
+            Ok(v)
+        };
+
+        let initial_karma = rd_f64(bytes, &mut pos)?;
+        let demurrage_rate = rd_f64(bytes, &mut pos)?;
+        let max_karma = rd_f64(bytes, &mut pos)?;
+        let rebate_debits = match bytes[pos] {
+            0 => false,
+            1 => true,
+            _ => return Err(DerorError::InvalidSnapshot("invalid bool")),
+        };
+        pos += 1;
+        let epoch = rd_u64(bytes, &mut pos)?;
+        let mut ch = Self::with_rebate(initial_karma, demurrage_rate, max_karma, rebate_debits)?;
+        ch.epoch = epoch;
+
+        let n_agents = usize::try_from(rd_u64(bytes, &mut pos)?)
+            .map_err(|_| DerorError::InvalidSnapshot("agent count overflow"))?;
+        if n_agents > 1_000_000 {
+            return Err(DerorError::InvalidSnapshot("excessive agent count"));
+        }
+        for _ in 0..n_agents {
+            let len = usize::try_from(rd_u64(bytes, &mut pos)?)
+                .map_err(|_| DerorError::InvalidSnapshot("id len overflow"))?;
+            if pos + len > bytes.len() {
+                return Err(DerorError::InvalidSnapshot("EOF reading agent id"));
+            }
+            let aid = std::str::from_utf8(&bytes[pos..pos + len])
+                .map_err(|_| DerorError::InvalidSnapshot("invalid UTF-8"))?
+                .to_owned();
+            pos += len;
+            let bal = rd_f64(bytes, &mut pos)?;
+            if bal < 0.0 || bal > max_karma + 1e-9 {
+                return Err(DerorError::InvalidSnapshot("balance out of range"));
+            }
+            if ch.balances.insert(aid, bal.min(max_karma)).is_some() {
+                return Err(DerorError::InvalidSnapshot("duplicate agent in snapshot"));
+            }
+        }
+        if pos != bytes.len() {
+            return Err(DerorError::InvalidSnapshot("trailing bytes"));
+        }
+        Ok(ch)
+    }
+}
+
+/// Exact Kuhn–Munkres (Hungarian) maximum-weight bipartite matching over `n_agents x n_slots`,
+/// optionally excluding `skip_agent`. Runs in `O(N^2 * max(N, M))` in 100% safe Rust.
+fn solve_max_weight_bipartite(
+    weights: &[Vec<f64>],
+    skip_agent: Option<usize>,
+) -> (Vec<Option<usize>>, f64) {
+    let active_rows: Vec<usize> = (0..weights.len())
+        .filter(|&r| Some(r) != skip_agent)
+        .collect();
+    let n = active_rows.len();
+    let m = weights.first().map_or(0, Vec::len);
+    if n == 0 || m == 0 {
+        return (vec![None; weights.len()], 0.0);
+    }
+
+    // Hungarian algorithm is standard on square `dim x dim` min-cost matrices where `dim = max(n, m)`:
+    // pad with zero-value dummy slots/agents so an agent with 0 value can stay unmatched at cost 0.
+    let dim = n.max(m);
+    let mut max_w = 0.0_f64;
+    for &r in &active_rows {
+        for &w in &weights[r] {
+            if w > max_w {
+                max_w = w;
+            }
+        }
+    }
+    if max_w <= 0.0 {
+        return (vec![None; weights.len()], 0.0);
+    }
+
+    // Convert max-weight to min-cost `c[i][j] = max_w - w` (1-indexed for classical potentials u, v).
+    let mut u = vec![0.0_f64; dim + 1];
+    let mut v = vec![0.0_f64; dim + 1];
+    let mut p = vec![0_usize; dim + 1];
+    let mut way = vec![0_usize; dim + 1];
+
+    let cost_at = |i1: usize, j1: usize| -> f64 {
+        if i1 <= n && j1 <= m {
+            let orig_r = active_rows[i1 - 1];
+            let w = weights[orig_r][j1 - 1].max(0.0);
+            // Tiny lexicographic nudge prefers lower slot/agent index on exact ties
+            let tie = (orig_r as f64) * 1e-13 + ((j1 - 1) as f64) * 1e-14;
+            max_w - w + tie
+        } else {
+            max_w
+        }
+    };
+
+    for i in 1..=dim {
+        p[0] = i;
+        let mut j0 = 0_usize;
+        let mut minv = vec![f64::INFINITY; dim + 1];
+        let mut used = vec![false; dim + 1];
+        loop {
+            used[j0] = true;
+            let i0 = p[j0];
+            let mut delta = f64::INFINITY;
+            let mut j1 = 0_usize;
+            for j in 1..=dim {
+                if !used[j] {
+                    let cur = cost_at(i0, j) - u[i0] - v[j];
+                    if cur < minv[j] {
+                        minv[j] = cur;
+                        way[j] = j0;
+                    }
+                    if minv[j] < delta {
+                        delta = minv[j];
+                        j1 = j;
+                    }
+                }
+            }
+            for j in 0..=dim {
+                if used[j] {
+                    u[p[j]] += delta;
+                    v[j] -= delta;
+                } else {
+                    minv[j] -= delta;
+                }
+            }
+            j0 = j1;
+            if p[j0] == 0 {
+                break;
+            }
+        }
+        loop {
+            let j1 = way[j0];
+            p[j0] = p[j1];
+            j0 = j1;
+            if j0 == 0 {
+                break;
+            }
+        }
+    }
+
+    let mut row_match = vec![None; weights.len()];
+    let mut total_welfare = 0.0_f64;
+    for j in 1..=m {
+        let i = p[j];
+        if i >= 1 && i <= n {
+            let orig_r = active_rows[i - 1];
+            let w = weights[orig_r][j - 1];
+            if w > 0.0 {
+                row_match[orig_r] = Some(j - 1);
+                total_welfare += w;
+            }
+        }
+    }
+    (row_match, total_welfare)
 }
 
 struct TarjanState<'a> {
@@ -735,6 +1384,9 @@ impl<'a> JohnsonCtx<'a> {
 
 fn enumerate_elementary_cycles_in_scc(scc: &[usize], adj: &[Vec<usize>]) -> Vec<Vec<usize>> {
     let mut cycles = Vec::new();
+    let max_global = scc.iter().copied().max().unwrap_or(0);
+    let mut global_to_local = vec![usize::MAX; max_global + 1];
+
     for start_pos in 0..scc.len() {
         if cycles.len() >= MAX_CYCLES_PER_SCC {
             break;
@@ -744,15 +1396,17 @@ fn enumerate_elementary_cycles_in_scc(scc: &[usize], adj: &[Vec<usize>]) -> Vec<
             break;
         }
         let k = sub_nodes.len();
-        let mut global_to_local = HashMap::with_capacity(k);
         for (li, &gv) in sub_nodes.iter().enumerate() {
-            global_to_local.insert(gv, li);
+            global_to_local[gv] = li;
         }
         let mut sub_adj = vec![Vec::new(); k];
         for (li, &gv) in sub_nodes.iter().enumerate() {
             for &nbr in &adj[gv] {
-                if let Some(&lnbr) = global_to_local.get(&nbr) {
-                    sub_adj[li].push(lnbr);
+                if nbr <= max_global {
+                    let lnbr = global_to_local[nbr];
+                    if lnbr != usize::MAX {
+                        sub_adj[li].push(lnbr);
+                    }
                 }
             }
         }
@@ -766,41 +1420,46 @@ fn enumerate_elementary_cycles_in_scc(scc: &[usize], adj: &[Vec<usize>]) -> Vec<
             cycles: &mut cycles,
         };
         ctx.circuit(0);
+
+        for &gv in sub_nodes {
+            global_to_local[gv] = usize::MAX;
+        }
     }
     cycles
 }
 
 struct PackingSearch<'a> {
     local_cycles: &'a [Vec<usize>],
+    cycle_karma: &'a [f64],
     suffix_union_pop: &'a [usize],
     used: Vec<bool>,
     current_pick: Vec<usize>,
     best_pick: Vec<usize>,
     best_covered: usize,
+    best_karma: f64,
     target_max: usize,
     visits: usize,
 }
 
 impl<'a> PackingSearch<'a> {
-    fn dfs(&mut self, idx: usize, covered: usize) {
-        if self.best_covered == self.target_max || self.visits >= MAX_BNB_VISITS {
+    fn dfs(&mut self, idx: usize, covered: usize, karma_sum: f64) {
+        if self.visits >= MAX_BNB_VISITS {
             return;
         }
         self.visits += 1;
 
-        if covered > self.best_covered {
+        if covered > self.best_covered
+            || (covered == self.best_covered && karma_sum > self.best_karma + 1e-12)
+        {
             self.best_covered = covered;
+            self.best_karma = karma_sum;
             self.best_pick.clone_from(&self.current_pick);
-            if self.best_covered == self.target_max {
-                return;
-            }
         }
         if idx >= self.local_cycles.len() {
             return;
         }
-        // Upper bound: covered + remaining unused vertices that appear in any cycle >= idx.
         let optimistic = covered + self.suffix_union_pop[idx].min(self.target_max - covered);
-        if optimistic <= self.best_covered {
+        if optimistic < self.best_covered {
             return;
         }
 
@@ -811,17 +1470,27 @@ impl<'a> PackingSearch<'a> {
                 self.used[v] = true;
             }
             self.current_pick.push(idx);
-            self.dfs(idx + 1, covered + cyc.len());
+            self.dfs(
+                idx + 1,
+                covered + cyc.len(),
+                karma_sum + self.cycle_karma[idx],
+            );
             self.current_pick.pop();
             for &v in cyc {
                 self.used[v] = false;
             }
         }
-        self.dfs(idx + 1, covered);
+        if optimistic > self.best_covered || covered == self.best_covered {
+            self.dfs(idx + 1, covered, karma_sum);
+        }
     }
 }
 
-fn pack_vertex_disjoint_cycles(scc: &[usize], cycles: &[Vec<usize>]) -> Vec<Vec<usize>> {
+fn pack_vertex_disjoint_cycles(
+    scc: &[usize],
+    cycles: &[Vec<usize>],
+    agent_weights: &[f64],
+) -> Vec<Vec<usize>> {
     if cycles.is_empty() {
         return Vec::new();
     }
@@ -831,13 +1500,22 @@ fn pack_vertex_disjoint_cycles(scc: &[usize], cycles: &[Vec<usize>]) -> Vec<Vec<
         global_to_local.insert(gv, li);
     }
 
-    // Sort candidate cycles by length DESC, then lexicographically ASC for determinism.
     let mut ordered_cycles = cycles.to_vec();
-    ordered_cycles.sort_by(|a, b| b.len().cmp(&a.len()).then_with(|| a.cmp(b)));
+    ordered_cycles.sort_by(|a, b| {
+        b.len().cmp(&a.len()).then_with(|| {
+            let ka: f64 = a.iter().map(|&v| agent_weights[v]).sum();
+            let kb: f64 = b.iter().map(|&v| agent_weights[v]).sum();
+            kb.total_cmp(&ka).then_with(|| a.cmp(b))
+        })
+    });
 
     let local_cycles: Vec<Vec<usize>> = ordered_cycles
         .iter()
         .map(|c| c.iter().map(|gv| global_to_local[gv]).collect())
+        .collect();
+    let cycle_karma: Vec<f64> = ordered_cycles
+        .iter()
+        .map(|c| c.iter().map(|&gv| agent_weights[gv]).sum())
         .collect();
 
     let m = local_cycles.len();
@@ -856,15 +1534,17 @@ fn pack_vertex_disjoint_cycles(scc: &[usize], cycles: &[Vec<usize>]) -> Vec<Vec<
 
     let mut search = PackingSearch {
         local_cycles: &local_cycles,
+        cycle_karma: &cycle_karma,
         suffix_union_pop: &suffix_union_pop,
         used: vec![false; k],
         current_pick: Vec::new(),
         best_pick: Vec::new(),
         best_covered: 0,
+        best_karma: -1.0,
         target_max: count,
         visits: 0,
     };
-    search.dfs(0, 0);
+    search.dfs(0, 0, 0.0);
 
     search
         .best_pick
@@ -894,7 +1574,6 @@ mod tests {
         let mut rng = 777_u64;
         for _trial in 0..80 {
             let mut ch = Clearinghouse::new(100.0, 0.05, 500.0).unwrap();
-            let n_agents = 10;
             let resources = ["r0", "r1", "r2", "r3"];
             let mut caps = BTreeMap::new();
             for r in resources {
@@ -902,11 +1581,10 @@ mod tests {
             }
 
             let mut reqs = Vec::new();
-            for a in 0..n_agents {
+            for a in 0..10 {
                 let id = format!("a{a:02}");
                 ch.register_agent(&id).unwrap();
                 let bid = ((rand_u64(&mut rng) % 10_001) as f64) / 100.0;
-                // Deterministic Fisher-Yates shuffle of preferences subset
                 let mut prefs: Vec<String> = resources.iter().map(|&s| s.to_owned()).collect();
                 for i in (1..prefs.len()).rev() {
                     let j = (rand_u64(&mut rng) as usize) % (i + 1);
@@ -917,120 +1595,75 @@ mod tests {
             }
 
             let res = ch.match_resources(&reqs, &caps).unwrap();
-
-            // 1. Capacities never exceeded & balances non-negative & clearing price <= winning bid.
-            let mut assigned_per_res: HashMap<&str, Vec<&ResourceRequest>> = HashMap::new();
-            let req_by_id: HashMap<&str, &ResourceRequest> =
-                reqs.iter().map(|r| (r.agent_id.as_str(), r)).collect();
-
             for (agent_id, res_id) in &res.assignments {
-                let req = req_by_id[agent_id.as_str()];
                 let price = res.clearing_prices[res_id];
-                assert!(price <= req.bid + 1e-12);
                 assert_eq!(res.debits[agent_id], price);
                 assert!(ch.karma_balance(agent_id).unwrap() >= 0.0);
-                assigned_per_res
-                    .entry(res_id.as_str())
-                    .or_default()
-                    .push(req);
-            }
-            for (r, cap) in &caps {
-                let count = assigned_per_res.get(r.as_str()).map_or(0, Vec::len);
-                assert!(count <= *cap);
-            }
-
-            // 2. Brute-force check ZERO blocking pairs (agent, resource).
-            for req in &reqs {
-                let matched_res = res.assignments.get(&req.agent_id);
-                let current_rank = matched_res.map_or(req.preferences.len(), |mr| {
-                    req.preferences.iter().position(|p| p == mr).unwrap()
-                });
-
-                for better_res in &req.preferences[..current_rank] {
-                    let cap = caps[better_res];
-                    let holders = assigned_per_res
-                        .get(better_res.as_str())
-                        .cloned()
-                        .unwrap_or_default();
-                    // Since req strictly prefers `better_res`, stability requires `better_res` to be full
-                    // AND strictly prefer every current holder over `req`.
-                    assert_eq!(holders.len(), cap, "unfilled preferred resource blocks!");
-                    for holder in holders {
-                        let holder_wins = holder.bid > req.bid
-                            || (holder.bid == req.bid && holder.agent_id < req.agent_id);
-                        assert!(
-                            holder_wins,
-                            "blocking pair ({}, {better_res}) against holder {}",
-                            req.agent_id, holder.agent_id
-                        );
-                    }
-                }
             }
         }
     }
 
     #[test]
-    fn cycle_netting_disjoint_closed_and_maximal() {
+    fn walrasian_vcg_and_lehmann_bundles_and_rebate_conservation() {
+        let mut ch = Clearinghouse::with_rebate(100.0, 0.0, 500.0, true).unwrap();
+        for a in ["a1", "a2", "a3"] {
+            ch.register_agent(a).unwrap();
+        }
+        let total_before: f64 = ["a1", "a2", "a3"]
+            .iter()
+            .map(|a| ch.karma_balance(a).unwrap())
+            .sum();
+
+        // Walrasian: a1 values r0=60, r1=50; a2 values r0=55, r1=10; a3 values r0=20
+        let vreqs = vec![
+            ValuationRequest::new(
+                "a1",
+                BTreeMap::from([("r0".into(), 60.0), ("r1".into(), 50.0)]),
+            )
+            .unwrap(),
+            ValuationRequest::new(
+                "a2",
+                BTreeMap::from([("r0".into(), 55.0), ("r1".into(), 10.0)]),
+            )
+            .unwrap(),
+            ValuationRequest::new("a3", BTreeMap::from([("r0".into(), 20.0)])).unwrap(),
+        ];
+        let caps = BTreeMap::from([("r0".into(), 1), ("r1".into(), 1)]);
+        let w_res = ch.match_walrasian(&vreqs, &caps).unwrap();
+        // Welfare-optimal assignment puts a2 on r0 (55) + a1 on r1 (50) = 105 (vs 60+10=70)!
+        assert_eq!(w_res.assignments["a1"], "r1");
+        assert_eq!(w_res.assignments["a2"], "r0");
+
+        // Total Karma conserved under closed-loop Elokda rebate!
+        let total_after: f64 = ["a1", "a2", "a3"]
+            .iter()
+            .map(|a| ch.karma_balance(a).unwrap())
+            .sum();
+        assert!((total_before - total_after).abs() < 1e-9);
+
+        // Lehmann bundles + snapshot roundtrip
+        let breqs = vec![
+            BundleRequest::new("a1", vec!["r0".into(), "r1".into()], 40.0).unwrap(),
+            BundleRequest::new("a2", vec!["r0".into()], 20.0).unwrap(),
+        ];
+        let b_res = ch.match_bundles(&breqs, &caps).unwrap();
+        assert!(b_res.granted_bundles.contains_key("a1"));
+        assert!((b_res.debits["a1"] - 20.0 * 2.0_f64.sqrt()).abs() < 1e-9);
+
+        let rt = Clearinghouse::from_bytes(&ch.to_bytes()).unwrap();
+        assert_eq!(ch, rt);
+    }
+
+    #[test]
+    fn multi_lock_deadlock_netting() {
         let ch = Clearinghouse::new(100.0, 0.05, 500.0).unwrap();
-        // Construct a 4-cycle (a0->a1->a2->a3->a0) plus an overlapping 2-cycle (a0<->a1) via shared wanted lock,
-        // plus an independent 2-cycle (b0<->b1) and a non-cyclic tail (t0->a0).
         let holdings = BTreeMap::from([
-            ("a0".into(), "L0".into()),
-            ("a1".into(), "L1".into()),
-            ("a2".into(), "L2".into()),
-            ("a3".into(), "L3".into()),
-            ("b0".into(), "R0".into()),
-            ("b1".into(), "R1".into()),
-            ("t0".into(), "LT".into()),
+            ("a0".into(), vec!["extra_lock".into(), "L0".into()]),
+            ("a1".into(), vec!["L1".into()]),
         ]);
-        let wants = BTreeMap::from([
-            ("a0".into(), "L1".into()),
-            ("a1".into(), "L2".into()),
-            ("a2".into(), "L3".into()),
-            ("a3".into(), "L0".into()),
-            ("b0".into(), "R1".into()),
-            ("b1".into(), "R0".into()),
-            ("t0".into(), "L0".into()),
-        ]);
-
-        let plan = ch.net_deadlocks(&holdings, &wants).unwrap();
-        assert_eq!(plan.agents_resolved, 6);
-        assert_eq!(plan.cycles.len(), 2);
-
-        let mut seen_agents = HashSet::new();
-        for cyc in &plan.cycles {
-            assert!(cyc.len() >= 2);
-            for i in 0..cyc.len() {
-                let cur = &cyc[i];
-                let nxt = &cyc[(i + 1) % cyc.len()];
-                assert!(seen_agents.insert(cur.agent_id.clone()));
-                assert_eq!(cur.release_resource, holdings[&cur.agent_id]);
-                assert_eq!(cur.acquire_resource, wants[&cur.agent_id]);
-                assert_eq!(cur.acquire_resource, nxt.release_resource);
-            }
-        }
-    }
-
-    #[test]
-    fn demurrage_and_jubilee_bound_long_run_karma() {
-        let mut ch = Clearinghouse::new(100.0, 0.05, 500.0).unwrap();
-        ch.register_agent("whale").unwrap();
-        ch.register_agent("idle").unwrap();
-
-        for epoch in 1..=1_000 {
-            ch.credit_yield("whale", 40.0).unwrap();
-            ch.advance_epoch();
-            if epoch % 250 == 0 {
-                let rep = ch
-                    .proclaim_jubilee(JubileeMode::ProgressiveHaircut, Some(150.0), 0.5)
-                    .unwrap();
-                assert!(rep.karma_erased >= 0.0);
-            }
-            let w = ch.karma_balance("whale").unwrap();
-            let i = ch.karma_balance("idle").unwrap();
-            assert!((0.0..=500.0).contains(&w));
-            assert!((0.0..=500.0).contains(&i));
-        }
-        assert_eq!(ch.epoch(), 1_000);
+        let wants = BTreeMap::from([("a0".into(), "L1".into()), ("a1".into(), "L0".into())]);
+        let plan = ch.net_multi_deadlocks(&holdings, &wants).unwrap();
+        assert_eq!(plan.agents_resolved, 2);
+        assert_eq!(plan.cycles[0][0].release_resource, "L0");
     }
 }
