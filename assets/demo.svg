@@ -38,7 +38,7 @@
   <circle cx="22" cy="20" r="6" fill="#EF4444"/>
   <circle cx="42" cy="20" r="6" fill="#F59E0B"/>
   <circle cx="62" cy="20" r="6" fill="#10B981"/>
-  <text x="440" y="24" text-anchor="middle" fill="#94A3B8" class="title">deror — Rust + PyO3 (abi3) Live Benchmark Session</text>
+  <text x="440" y="24" text-anchor="middle" fill="#94A3B8" class="title">deror — Rust + PyO3 (abi3) Release Benchmark</text>
   <rect x="758" y="10" width="104" height="20" rx="10" fill="#1E293B"/>
   <text x="810" y="24" text-anchor="middle" fill="#F43F5E" class="mono" style="font-size:11px;font-weight:700;">RUST 1.99</text>
 
@@ -54,6 +54,6 @@
     <text x="28" y="214" fill="#94A3B8" class="mono l5">FIFO Queue                         10.0 ep                  0            0.49%</text>
     <text x="28" y="236" fill="#F87171" class="mono l6">Static Priority Flag                4.0 ep                  0           86.00%</text>
     <text x="28" y="258" fill="#334155" class="mono l7">------------------------------------------------------------------------------</text>
-    <text x="28" y="280" fill="#6EE7B7" class="mono l8">✓ 10x lower urgent p99 than FIFO &amp; eliminates 86% priority-flag starvation</text>
+    <text x="28" y="280" fill="#6EE7B7" class="mono l8">✓ 10x lower urgent p99 than FIFO &amp; 6.12% vs 86.00% starvation (60.50 ms)</text>
   </g>
 </svg>

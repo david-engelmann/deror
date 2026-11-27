@@ -1,22 +1,33 @@
 from collections.abc import Mapping, Sequence
-from typing import Any, Literal
+from typing import Any, Literal, final
 
-JubileeModeName = Literal["reset_to_baseline", "progressive_haircut"]
+__all__ = [
+    "Clearinghouse",
+    "JubileeReport",
+    "MatchResult",
+    "NettingPlan",
+    "ResourceRequest",
+]
 
+_JubileeModeName = Literal["reset_to_baseline", "progressive_haircut"]
+
+@final
 class ResourceRequest:
-    def __init__(
-        self,
+    def __new__(
+        cls,
         agent_id: str,
         preferences: Sequence[str],
         bid: float,
-    ) -> None: ...
+    ) -> ResourceRequest: ...
     @property
     def agent_id(self) -> str: ...
     @property
     def preferences(self) -> list[str]: ...
     @property
     def bid(self) -> float: ...
+    def __repr__(self) -> str: ...
 
+@final
 class MatchResult:
     @property
     def assignments(self) -> dict[str, str]: ...
@@ -26,7 +37,9 @@ class MatchResult:
     def clearing_prices(self) -> dict[str, float]: ...
     @property
     def debits(self) -> dict[str, float]: ...
+    def __repr__(self) -> str: ...
 
+@final
 class NettingPlan:
     @property
     def cycles(self) -> list[list[tuple[str, str, str]]]: ...
@@ -34,10 +47,12 @@ class NettingPlan:
     def agents_resolved(self) -> int: ...
     @property
     def cycle_count(self) -> int: ...
+    def __repr__(self) -> str: ...
 
+@final
 class JubileeReport:
     @property
-    def mode(self) -> JubileeModeName: ...
+    def mode(self) -> _JubileeModeName: ...
     @property
     def agents_affected(self) -> int: ...
     @property
@@ -46,14 +61,16 @@ class JubileeReport:
     def total_karma_after(self) -> float: ...
     @property
     def karma_erased(self) -> float: ...
+    def __repr__(self) -> str: ...
 
+@final
 class Clearinghouse:
-    def __init__(
-        self,
+    def __new__(
+        cls,
         initial_karma: float = 100.0,
         demurrage_rate: float = 0.05,
         max_karma: float = 500.0,
-    ) -> None: ...
+    ) -> Clearinghouse: ...
     @property
     def initial_karma(self) -> float: ...
     @property
@@ -78,7 +95,7 @@ class Clearinghouse:
     def advance_epoch(self) -> int: ...
     def proclaim_jubilee(
         self,
-        mode: JubileeModeName = "reset_to_baseline",
+        mode: _JubileeModeName = "reset_to_baseline",
         cap: float | None = None,
         haircut_rate: float = 0.5,
     ) -> JubileeReport: ...

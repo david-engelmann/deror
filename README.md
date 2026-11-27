@@ -163,7 +163,7 @@ Reproduce locally with `./.venv/bin/python benchmarks/bench_swarm_contention.py`
 
 ```text
 deror 20-Agent Swarm Contention Benchmark (200 epochs, 4 locks + 2 reviewer slots)
-Runtime: 127.14 ms
+Runtime: 60.50 ms
 ------------------------------------------------------------------------------
 Allocator                  p99 Urgent Wait   Deadlocks Netted  Starvation Rate
 ------------------------------------------------------------------------------

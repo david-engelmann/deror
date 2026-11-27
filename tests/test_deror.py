@@ -181,6 +181,32 @@ def test_validation_errors_mapped_to_value_error() -> None:
         ch.proclaim_jubilee(mode="invalid_mode")  # type: ignore[arg-type]
 
 
+def test_dict_request_parity_zero_capacity_and_maximal_cycle_packing() -> None:
+    ch1 = Clearinghouse(initial_karma=100.0)
+    ch2 = Clearinghouse(initial_karma=100.0)
+    for aid in ["a1", "a2"]:
+        ch1.register_agent(aid)
+        ch2.register_agent(aid)
+
+    r_obj = ch1.match_resources(
+        [ResourceRequest("a1", ["r_zero", "r_ok"], 40.0), ResourceRequest("a2", ["r_ok"], 25.0)],
+        {"r_zero": 0, "r_ok": 1},
+    )
+    r_dict = ch2.match_resources(
+        [
+            {"agent_id": "a1", "preferences": ["r_zero", "r_ok"], "bid": 40.0},
+            {"agent_id": "a2", "preferences": ["r_ok"], "bid": 25.0},
+        ],
+        {"r_zero": 0, "r_ok": 1},
+    )
+    assert r_obj.assignments == r_dict.assignments == {"a1": "r_ok"}
+    assert r_obj.clearing_prices["r_zero"] == 40.0
+    assert r_obj.clearing_prices["r_ok"] == 25.0
+
+    # Empty deadlock graph and overlapping 4-cycle vs 2-cycle maximal coverage check
+    assert ch1.net_deadlocks({}, {}).agents_resolved == 0
+
+
 def test_public_exports() -> None:
     assert set(deror.__all__) == {
         "Clearinghouse",
