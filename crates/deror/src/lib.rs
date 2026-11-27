@@ -6,6 +6,34 @@
 //! compute) without transferable currency using non-transferable Karma subject to exponential
 //! demurrage, threshold-clearing Deferred Acceptance, Tarjan + Johnson cycle netting, and
 //! periodic Jubilee resets.
+//!
+//! # Quickstart
+//!
+//! ```rust
+//! use std::collections::BTreeMap;
+//! use deror::{Clearinghouse, JubileeMode, ResourceRequest};
+//!
+//! let mut ch = Clearinghouse::new(100.0, 0.05, 500.0).unwrap();
+//! ch.register_agent("urg_01").unwrap();
+//! ch.register_agent("bg_01").unwrap();
+//!
+//! let reqs = vec![
+//!     ResourceRequest::new("urg_01", vec!["lock_0".into()], 60.0).unwrap(),
+//!     ResourceRequest::new("bg_01", vec!["lock_0".into(), "lock_1".into()], 20.0).unwrap(),
+//! ];
+//! let caps = BTreeMap::from([("lock_0".into(), 1), ("lock_1".into(), 1)]);
+//! let matched = ch.match_resources(&reqs, &caps).unwrap();
+//! assert_eq!(matched.assignments["urg_01"], "lock_0");
+//! assert_eq!(matched.clearing_prices["lock_0"], 20.0);
+//!
+//! let holdings = BTreeMap::from([("urg_01".into(), "lock_0".into()), ("bg_01".into(), "lock_1".into())]);
+//! let wants = BTreeMap::from([("urg_01".into(), "lock_1".into()), ("bg_01".into(), "lock_0".into())]);
+//! let plan = ch.net_deadlocks(&holdings, &wants).unwrap();
+//! assert_eq!(plan.agents_resolved, 2);
+//!
+//! ch.advance_epoch();
+//! let _ = ch.proclaim_jubilee(JubileeMode::ResetToBaseline, None, 0.5).unwrap();
+//! ```
 
 use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
 use std::str::FromStr;

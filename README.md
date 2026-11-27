@@ -1,51 +1,62 @@
+<div align="center">
+
+![deror — Karma Clearinghouse & Deadlock Cycle Netting](./assets/banner.jpg)
+
 # deror
 
-Deterministic non-monetary Karma clearinghouse, constrained Gale-Shapley matcher, multilateral cycle deadlock netter, and Jubilee reset engine in pure Rust (`deror`) with Python bindings (`PyO3` + `maturin`).
+**Non-monetary Karma clearinghouse, constrained Gale-Shapley matching, multilateral deadlock netting, and Jubilee resets for multi-agent swarms.**
 
-## Mathematical Model
+[![Crates.io](https://img.shields.io/crates/v/deror.svg?style=flat-square&logo=rust)](https://crates.io/crates/deror)
+[![PyPI](https://img.shields.io/pypi/v/deror.svg?style=flat-square&logo=python&logoColor=white)](https://pypi.org/project/deror/)
+[![Python 3.9+](https://img.shields.io/badge/python-3.9%2B%20(abi3)-3776AB?style=flat-square&logo=python&logoColor=white)](https://pypi.org/project/deror/)
+[![unsafe forbidden](https://img.shields.io/badge/unsafe-forbidden-10B981?style=flat-square&logo=rust)](./crates/deror/src/lib.rs)
+[![License: MIT](https://img.shields.io/badge/license-MIT-F43F5E?style=flat-square)](./LICENSE)
 
-`deror` allocates unpriced scarce internal swarm resources (locks, merge queues, reviewer slots, compute) without transferable currency:
+[**Quickstart**](#quickstart) · [**Money Shot & Benchmarks**](#benchmark-20-agent-swarm-contention-over-200-epochs) · [**Mathematical Spec**](#mathematical-specification) · [**API Reference**](#api-reference) · [**Agent Economics Suite**](#the-agent-economics-suite)
 
-1. **Non-Transferable Karma Ledger & Demurrage:**
-   Each registered agent $a$ holds non-transferable Karma $k_a \in [0, k_{\max}]$ (no inter-agent transfer API exists). Cooperative yielding credits $k_a \leftarrow \min(k_{\max}, k_a + \Delta)$, while `advance_epoch()` applies exponential demurrage:
-   $$k_a \leftarrow k_a(1 - \delta), \qquad \delta \in [0, 1)$$
+</div>
 
-2. **Constrained Gale-Shapley Deferred Acceptance & Threshold Debits (`match_resources`):**
-   Agents submit `ResourceRequest { agent_id, preferences, bid }` subject to $0 \le \text{bid} \le k_a$, while each resource $r$ has slot capacity $c_r \in \mathbb{N}$ and strict proposer ranking $(\text{bid DESC},\; \text{agent\_id ASC})$. Under agent-proposing Deferred Acceptance, let $b_r^{\text{rej}}$ be the highest bid among agents rejected by $r$ ($0.0$ if none were rejected). Every agent matched to $r$ is debited by the threshold-clearing price $b_r^{\text{rej}} \le \text{bid}_a \le k_a$.
+---
 
-3. **Multilateral Cycle Netting (`net_deadlocks`):**
-   From `holdings` and `wants`, `deror` constructs the wait-for digraph ($a \to b \iff a \ne b$ and $\text{wants}[a] = \text{holdings}[b]$), isolates non-trivial strongly connected components via Tarjan's algorithm, enumerates elementary circuits via bounded Johnson search, and packs vertex-disjoint swap cycles `[(agent, release_resource, acquire_resource)]` maximizing resolved agents.
+## Why `deror` Exists
 
-4. **Jubilee Reset (`proclaim_jubilee`):**
-   - `"reset_to_baseline"`: $k_a \leftarrow k_{\text{init}}$
-   - `"progressive_haircut"`: $k_a \leftarrow \min(k_a, \text{cap}) + \max(0, k_a - \text{cap})(1 - h)$
+Multi-agent swarms constantly contend over unpriced internal bottlenecks — repository write locks, merge queues, sandbox GPUs, and human reviewer slots:
+- **Plain FIFO queues** bury genuine urgent incidents behind slow multi-epoch background jobs (`10.0`-epoch p99 wait).
+- **Boolean `urgent=True` flags** trigger an instant tragedy of the commons: noisy agents mark every task urgent, **starving `86.0%` of background jobs** while degrading urgent latency.
+- **Real-money internal markets** invite inter-agent bribery, ledger exploits, and runaway wealth concentration.
+- **Multi-lock upgrades** (`A` holds `lock_0` wanting `lock_1`, `B` holds `lock_1` wanting `lock_0`) freeze slots until coarse timeouts expire.
 
-## Usage
+Named after *deror* (דְּרוֹר — the classical *Jubilee* release from runaway debt/wealth concentration), `deror` clears internal swarm contention without transferable money via **demurrage-bearing Karma**, **threshold-clearing Gale-Shapley Deferred Acceptance**, **Tarjan + Johnson multilateral cycle netting**, and **periodic Jubilee haircuts**.
 
-### Rust
+![deror 20-agent swarm contention money shot](./assets/money-shot.svg)
 
-```rust
-use std::collections::BTreeMap;
-use deror::{Clearinghouse, JubileeMode, ResourceRequest};
+---
 
-let mut ch = Clearinghouse::new(100.0, 0.05, 500.0)?;
-ch.register_agent("urg_01")?;
-ch.register_agent("bg_01")?;
+## Live Terminal Session
 
-let reqs = vec![
-    ResourceRequest::new("urg_01", vec!["lock_0".into()], 60.0)?,
-    ResourceRequest::new("bg_01", vec!["lock_0".into(), "lock_1".into()], 20.0)?,
-];
-let caps = BTreeMap::from([("lock_0".into(), 1), ("lock_1".into(), 1)]);
-let matched = ch.match_resources(&reqs, &caps)?;
+![deror live terminal session](./assets/demo.svg)
 
-let holdings = BTreeMap::from([("urg_01".into(), "lock_0".into()), ("bg_01".into(), "lock_1".into())]);
-let wants = BTreeMap::from([("urg_01".into(), "lock_1".into()), ("bg_01".into(), "lock_0".into())]);
-let plan = ch.net_deadlocks(&holdings, &wants)?;
+---
 
-ch.advance_epoch();
-let jubilee = ch.proclaim_jubilee(JubileeMode::ProgressiveHaircut, Some(150.0), 0.5)?;
+## Installation
+
+### Python (`PyPI` — prebuilt `abi3` wheels)
+
+```bash
+pip install deror
+# or with uv:
+uv add deror
 ```
+
+### Rust (`crates.io` — zero Python dependencies)
+
+```bash
+cargo add deror
+```
+
+---
+
+## Quickstart
 
 ### Python
 
@@ -53,25 +64,102 @@ let jubilee = ch.proclaim_jubilee(JubileeMode::ProgressiveHaircut, Some(150.0), 
 from deror import Clearinghouse, ResourceRequest
 
 ch = Clearinghouse(initial_karma=100.0, demurrage_rate=0.05, max_karma=500.0)
-ch.register_agent("urg_01")
-ch.register_agent("bg_01")
+for agent_id in ["urg_01", "bg_01", "bg_02"]:
+    ch.register_agent(agent_id)
 
-res = ch.match_resources(
-    [
-        ResourceRequest("urg_01", ["lock_0"], 60.0),
-        ResourceRequest("bg_01", ["lock_0", "lock_1"], 20.0),
+# 1. Constrained Gale-Shapley Deferred Acceptance + threshold-clearing Karma debits
+matched = ch.match_resources(
+    requests=[
+        ResourceRequest("urg_01", ["rev_0", "lock_0"], bid=65.0),
+        ResourceRequest("bg_01", ["rev_0", "lock_0"], bid=25.0),
+        ResourceRequest("bg_02", ["lock_0"], bid=18.0),
     ],
-    {"lock_0": 1, "lock_1": 1},
+    capacities={"rev_0": 1, "lock_0": 1},
 )
+print(matched.assignments, matched.clearing_prices, matched.debits)
+
+# 2. Atomic Tarjan SCC + Johnson multilateral deadlock cycle netting
 plan = ch.net_deadlocks(
-    holdings={"urg_01": "lock_0", "bg_01": "lock_1"},
-    wants={"urg_01": "lock_1", "bg_01": "lock_0"},
+    holdings={"urg_01": "lock_0", "bg_01": "lock_1", "bg_02": "lock_2"},
+    wants={"urg_01": "lock_1", "bg_01": "lock_2", "bg_02": "lock_0"},
 )
+print(plan.cycles)  # [[('bg_01', 'lock_1', 'lock_2'), ('bg_02', 'lock_2', 'lock_0'), ('urg_01', 'lock_0', 'lock_1')]]
+
+# 3. Epoch demurrage & periodic Jubilee reset
+ch.advance_epoch()
+report = ch.proclaim_jubilee(mode="progressive_haircut", cap=150.0, haircut_rate=0.5)
 ```
 
-## Benchmark (`benchmarks/bench_swarm_contention.py`)
+### Rust
 
-Measured across 200 epochs with 20 agents (10 long-running background jobs, 6 persistent priority-flagging agents, and 4 bursty urgent responders) contending for 4 exclusive locks and 2 reviewer slots:
+```rust
+use std::collections::BTreeMap;
+use deror::{Clearinghouse, JubileeMode, ResourceRequest};
+
+fn main() -> Result<(), deror::DerorError> {
+    let mut ch = Clearinghouse::new(100.0, 0.05, 500.0)?;
+    ch.register_agent("urg_01")?;
+    ch.register_agent("bg_01")?;
+
+    let reqs = vec![
+        ResourceRequest::new("urg_01", vec!["lock_0".into()], 60.0)?,
+        ResourceRequest::new("bg_01", vec!["lock_0".into(), "lock_1".into()], 20.0)?,
+    ];
+    let caps = BTreeMap::from([("lock_0".into(), 1), ("lock_1".into(), 1)]);
+    let matched = ch.match_resources(&reqs, &caps)?;
+    assert_eq!(matched.clearing_prices["lock_0"], 20.0);
+
+    let _ = ch.proclaim_jubilee(JubileeMode::ResetToBaseline, None, 0.5)?;
+    Ok(())
+}
+```
+
+---
+
+## Architecture & Clearinghouse Cycle
+
+```mermaid
+flowchart LR
+    REQ["Agent ResourceRequests<br/>0 ≤ bid ≤ k_a"] --> GS["Constrained Gale-Shapley DA<br/>Priority: (bid DESC, id ASC)"]
+    GS --> DEB["Threshold-Clearing Debit<br/>Pay max rejected bid b_r^rej"]
+    DEB --> DL["Wait-For Digraph<br/>Tarjan SCC + Johnson Circuits"]
+    DL --> SWAP["Maximal Vertex-Disjoint<br/>Atomic Swap Cycles"]
+    SWAP --> EPOCH["Demurrage k_a(1 - δ)<br/>+ Jubilee Haircuts"]
+    EPOCH --> REQ
+```
+
+---
+
+## Mathematical Specification
+
+1. **Non-Transferable Karma Ledger & Demurrage:**
+   Registered agents hold Karma $k_a \in [0, k_{\max}]$ with zero inter-agent transfer API. Cooperative yielding credits $k_a \leftarrow \min(k_{\max}, k_a + \Delta)$; `advance_epoch()` applies exponential demurrage $k_a \leftarrow k_a(1 - \delta)$.
+2. **Constrained Gale-Shapley & Threshold Debits (`match_resources`):**
+   Each resource $r$ has capacity $c_r \in \mathbb{N}$ and strict proposer ranking $(\text{bid DESC},\; \text{agent\_id ASC})$. Under agent-proposing Deferred Acceptance, let $b_r^{\text{rej}}$ be the highest bid among agents rejected by $r$ ($0.0$ if uncontended). Every agent matched to $r$ is debited by $b_r^{\text{rej}} \le \text{bid}_a \le k_a$, guaranteeing non-negative balances and zero blocking pairs.
+3. **Multilateral Cycle Netting (`net_deadlocks`):**
+   Directed wait-for edges $a \to b$ ($a \ne b$, $\text{wants}[a] = \text{holdings}[b]$) are decomposed into non-trivial SCCs via Tarjan's $O(V + E)$ algorithm, elementary circuits are enumerated via bounded Johnson search, and vertex-disjoint swap cycles `[(agent, release_resource, acquire_resource)]` are packed via branch-and-bound to maximize resolved agents.
+4. **Jubilee Reset (`proclaim_jubilee`):**
+   - `"reset_to_baseline"`: $k_a \leftarrow k_{\text{init}}$
+   - `"progressive_haircut"`: $k_a \leftarrow \min(k_a, \text{cap}) + \max(0, k_a - \text{cap})(1 - h)$
+
+---
+
+## API Reference
+
+| Type / Method | Signature | Description |
+| :--- | :--- | :--- |
+| `ResourceRequest` | `(agent_id, preferences, bid)` | Ranked resource request bounded by agent's current Karma. |
+| `Clearinghouse` | `(initial_karma=100.0, demurrage_rate=0.05, max_karma=500.0)` | Non-monetary Karma ledger, matcher, deadlock netter & Jubilee engine. |
+| `register_agent` / `karma_balance` / `credit_yield` | `(agent_id[, amount])` | Agent registration, balance query, and capped cooperative yield credit. |
+| `match_resources` | `(requests, capacities) -> MatchResult` | Returns `assignments`, `unmatched_agents`, `clearing_prices`, `debits`. |
+| `net_deadlocks` | `(holdings, wants) -> NettingPlan` | Returns vertex-disjoint atomic swap `cycles` and `agents_resolved`. |
+| `advance_epoch` / `proclaim_jubilee` | `(mode="reset_to_baseline", cap=None, haircut_rate=0.5) -> JubileeReport` | Exponential demurrage step and Jubilee inequality reset. |
+
+---
+
+## Benchmark: 20-Agent Swarm Contention Over 200 Epochs
+
+Reproduce locally with `./.venv/bin/python benchmarks/bench_swarm_contention.py`:
 
 ```text
 deror 20-Agent Swarm Contention Benchmark (200 epochs, 4 locks + 2 reviewer slots)
@@ -85,6 +173,20 @@ Static Priority Flag                4.0 ep                  0           86.00%
 ------------------------------------------------------------------------------
 ```
 
+---
+
+## The Agent Economics Suite
+
+| Library | Mechanism | Production Problem Solved |
+| :--- | :--- | :--- |
+| [**`assize`**](https://github.com/david-engelmann/assize) | Costly State Verification & Spot Audits | Routes actions across inspection tiers and catches deceptive high-score tails (`-75.0%` cost vs. static cutoffs). |
+| [**`ville`**](https://github.com/david-engelmann/ville) | Anytime-Valid Betting E-Processes | Continuous sequential evals & drift detection without peeking inflation (`-63.6%` samples, valid $\alpha \le 5\%$). |
+| [**`brierbook`**](https://github.com/david-engelmann/brierbook) | Correlation-Discounted LMSR & Truth Serum | Discounts correlated LLM judge clones and rewards calibrated minority experts (`82.2%` vs. `63.0%` majority vote). |
+| [**`kantor`**](https://github.com/david-engelmann/kantor) | Shadow-Price Context & Graph Compiler | Compiles dependency-closed 3-hop prompts with KV-cache & untrusted surcharges (`99.2%` utility at `18.7%` eff. cost). |
+| **`deror`** *(this repo)* | Karma Clearinghouse & Deadlock Netting | Non-monetary Gale-Shapley allocation, Tarjan/Johnson cycle netting & Jubilee (`1.0 ep` urgent p99, `0` lockouts). |
+
+---
+
 ## License
 
-MIT License — Copyright (c) 2026 David Engelmann.
+MIT License — Copyright (c) 2026 David Engelmann. See [LICENSE](./LICENSE).

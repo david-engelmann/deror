@@ -1,0 +1,64 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 440" width="960" height="440" role="img" aria-label="deror 20-agent swarm contention money shot">
+  <style>
+    .sans { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, sans-serif; }
+    .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+  </style>
+  <rect width="960" height="440" rx="16" fill="#0B0F17" stroke="#1E293B" stroke-width="1.5"/>
+  <text x="28" y="36" fill="#F8FAFC" class="sans" font-size="18" font-weight="700">deror — 20-Agent Swarm Contention: 1.0-Epoch Urgent p99 Without Starvation</text>
+  <rect x="726" y="16" width="206" height="26" rx="13" fill="#4C0519" stroke="#F43F5E" stroke-width="1"/>
+  <text x="829" y="33" text-anchor="middle" fill="#FDA4AF" class="mono" font-size="11" font-weight="700">10x FASTER p99 · 60 CYCLES</text>
+
+  <!-- Left Card -->
+  <rect x="24" y="54" width="446" height="362" rx="12" fill="#111827" stroke="#1F2937"/>
+  <text x="44" y="80" fill="#E2E8F0" class="sans" font-size="13" font-weight="600">p99 Urgent Incident Latency vs Background Starvation (200 Epochs)</text>
+  <line x1="65" y1="340" x2="440" y2="340" stroke="#334155" stroke-width="1.2"/>
+
+  <!-- Group 1: p99 Urgent Wait (max 10 ep -> 200px) -->
+  <rect x="86" y="320" width="44" height="20" rx="3" fill="#10B981"/>
+  <text x="108" y="312" text-anchor="middle" fill="#6EE7B7" class="mono" font-size="11" font-weight="700">1.0 ep</text>
+
+  <rect x="140" y="140" width="44" height="200" rx="3" fill="#64748B"/>
+  <text x="162" y="132" text-anchor="middle" fill="#CBD5E1" class="mono" font-size="11" font-weight="700">10.0 ep</text>
+
+  <rect x="194" y="260" width="44" height="80" rx="3" fill="#F59E0B"/>
+  <text x="216" y="252" text-anchor="middle" fill="#FCD34D" class="mono" font-size="11">4.0 ep</text>
+  <text x="162" y="364" text-anchor="middle" fill="#E2E8F0" class="sans" font-size="12" font-weight="600">p99 Urgent Wait (↓ better)</text>
+
+  <!-- Group 2: Starvation Rate (max 100% -> 220px) -->
+  <rect x="282" y="326" width="44" height="14" rx="3" fill="#10B981"/>
+  <text x="304" y="318" text-anchor="middle" fill="#6EE7B7" class="mono" font-size="11" font-weight="700">6.1%</text>
+
+  <rect x="336" y="338" width="44" height="2" rx="1" fill="#64748B"/>
+  <text x="358" y="330" text-anchor="middle" fill="#CBD5E1" class="mono" font-size="11">0.5%</text>
+
+  <rect x="390" y="151" width="44" height="189" rx="3" fill="#EF4444"/>
+  <text x="412" y="143" text-anchor="middle" fill="#FCA5A5" class="mono" font-size="11" font-weight="700">86.0%</text>
+  <text x="358" y="364" text-anchor="middle" fill="#E2E8F0" class="sans" font-size="12" font-weight="600">Starvation Rate (↓ better)</text>
+
+  <rect x="74" y="386" width="10" height="10" rx="2" fill="#10B981"/>
+  <text x="90" y="395" fill="#6EE7B7" class="sans" font-size="11">deror (Karma+GS)</text>
+  <rect x="206" y="386" width="10" height="10" rx="2" fill="#64748B"/>
+  <text x="222" y="395" fill="#94A3B8" class="sans" font-size="11">FIFO Queue</text>
+  <rect x="314" y="386" width="10" height="10" rx="2" fill="#EF4444"/>
+  <text x="330" y="395" fill="#FCA5A5" class="sans" font-size="11">Static Priority Flag</text>
+
+  <!-- Right Card -->
+  <rect x="490" y="54" width="446" height="362" rx="12" fill="#111827" stroke="#1F2937"/>
+  <text x="510" y="80" fill="#E2E8F0" class="sans" font-size="13" font-weight="600">Four Mechanisms Working in Concert (Zero Money Transfers)</text>
+
+  <rect x="514" y="102" width="398" height="62" rx="8" fill="#0F172A" stroke="#1E293B"/>
+  <text x="530" y="124" fill="#F43F5E" class="mono" font-size="12" font-weight="700">1. Constrained Gale-Shapley + Threshold Debit</text>
+  <text x="530" y="146" fill="#94A3B8" class="sans" font-size="11">Zero blocking pairs; winners pay highest rejected bid b_r^rej ≤ bid ≤ k_a</text>
+
+  <rect x="514" y="176" width="398" height="62" rx="8" fill="#0F172A" stroke="#1E293B"/>
+  <text x="530" y="198" fill="#FBBF24" class="mono" font-size="12" font-weight="700">2. Tarjan SCC + Johnson Multilateral Cycle Netting</text>
+  <text x="530" y="220" fill="#94A3B8" class="sans" font-size="11">60 circular lock-upgrade deadlocks atomically swapped vs 0 in FIFO/Priority</text>
+
+  <rect x="514" y="250" width="398" height="62" rx="8" fill="#0F172A" stroke="#1E293B"/>
+  <text x="530" y="272" fill="#38BDF8" class="mono" font-size="12" font-weight="700">3. Non-Transferable Yield Credits + Exponential Demurrage</text>
+  <text x="530" y="294" fill="#94A3B8" class="sans" font-size="11">Priority-spammers exhaust Karma; idle responders conserve surge capacity</text>
+
+  <rect x="514" y="324" width="398" height="62" rx="8" fill="#0F172A" stroke="#1E293B"/>
+  <text x="530" y="346" fill="#10B981" class="mono" font-size="12" font-weight="700">4. Periodic Jubilee (`reset_to_baseline` / `progressive_haircut`)</text>
+  <text x="530" y="368" fill="#94A3B8" class="sans" font-size="11">Caps wealth inequality across 1,000+ epochs so newcomers never starve</text>
+</svg>
