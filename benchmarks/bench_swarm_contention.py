@@ -122,16 +122,19 @@ def percentile_99(values: list[int]) -> float:
 def simulate_deror(
     stream: list[list[TaskSpec]],
     deadlocks: list[tuple[dict[str, str], dict[str, str]]],
-) -> tuple[float, int, float]:
+) -> tuple[float, int, float, float]:
     resources = ["lock_0", "lock_1", "lock_2", "lock_3", "rev_0", "rev_1"]
-    ch = Clearinghouse(initial_karma=120.0, demurrage_rate=0.02, max_karma=500.0)
     all_agents = (
         [f"bg_{i:02d}" for i in range(10)]
         + [f"noisy_{i:02d}" for i in range(6)]
         + [f"urg_{i:02d}" for i in range(4)]
     )
+    lib_s = 0.0
+    t_lib = time.perf_counter()
+    ch = Clearinghouse(initial_karma=120.0, demurrage_rate=0.02, max_karma=500.0)
     for aid in all_agents:
         ch.register_agent(aid)
+    lib_s += time.perf_counter() - t_lib
 
     slot_free_at = {r: 0 for r in resources}
     agent_busy_until = {a: 0 for a in all_agents}
@@ -145,7 +148,9 @@ def simulate_deror(
         # Resolve circular lock-upgrade deadlocks atomically via cycle netting (zero lock stall!)
         h, w = deadlocks[ep]
         if h:
+            t_lib = time.perf_counter()
             plan = ch.net_deadlocks(h, w)
+            lib_s += time.perf_counter() - t_lib
             deadlocks_netted += plan.cycle_count
 
         for sp in specs:
@@ -155,12 +160,16 @@ def simulate_deror(
         # Cooperative idle / quick-finishing agents earn modest yield credit
         for aid in all_agents:
             if aid not in waiting and agent_busy_until[aid] <= ep:
+                t_lib = time.perf_counter()
                 ch.credit_yield(aid, 5.0)
+                lib_s += time.perf_counter() - t_lib
 
         caps = {r: (1 if slot_free_at[r] <= ep else 0) for r in resources}
         reqs: list[ResourceRequest] = []
         for aid, (arr_ep, sp) in waiting.items():
+            t_lib = time.perf_counter()
             bal = ch.karma_balance(aid)
+            lib_s += time.perf_counter() - t_lib
             wait_age = ep - arr_ep
             if sp.role == "urgent":
                 # True bursty urgent responders conserved Karma while idle -> strong decisive bid
@@ -171,11 +180,17 @@ def simulate_deror(
             else:
                 # Background jobs bid modestly and escalate smoothly with wait age to prevent starvation
                 bid = bal * min(0.90, 0.20 + 0.08 * wait_age)
-            reqs.append(ResourceRequest(aid, sp.prefs, bid))
+            t_lib = time.perf_counter()
+            req = ResourceRequest(aid, sp.prefs, bid)
+            lib_s += time.perf_counter() - t_lib
+            reqs.append(req)
 
         if reqs and any(v > 0 for v in caps.values()):
+            t_lib = time.perf_counter()
             res = ch.match_resources(reqs, caps)
-            for aid, r_assigned in res.assignments.items():
+            assignments = res.assignments
+            lib_s += time.perf_counter() - t_lib
+            for aid, r_assigned in assignments.items():
                 arr_ep, sp = waiting.pop(aid)
                 wait = ep - arr_ep
                 slot_free_at[r_assigned] = ep + sp.duration
@@ -185,9 +200,11 @@ def simulate_deror(
                 elif sp.role == "bg":
                     bg_waits.append(wait)
 
+        t_lib = time.perf_counter()
         ch.advance_epoch()
         if (ep + 1) % 50 == 0:
             ch.proclaim_jubilee(mode="progressive_haircut", cap=180.0, haircut_rate=0.4)
+        lib_s += time.perf_counter() - t_lib
 
     for arr_ep, sp in waiting.values():
         wait = len(stream) - arr_ep
@@ -197,7 +214,7 @@ def simulate_deror(
             bg_waits.append(wait)
 
     starved = sum(1 for w in bg_waits if w > 10)
-    return percentile_99(urgent_waits), deadlocks_netted, 100.0 * starved / max(1, len(bg_waits))
+    return percentile_99(urgent_waits), deadlocks_netted, 100.0 * starved / max(1, len(bg_waits)), lib_s
 
 
 def simulate_baseline(
@@ -262,16 +279,18 @@ def simulate_baseline(
 
 
 def main() -> None:
+    t_wall0 = time.perf_counter()
     stream, deadlocks = build_epoch_stream(200)
 
-    t0 = time.perf_counter()
-    deror_p99, deror_dl, deror_starve = simulate_deror(stream, deadlocks)
+    deror_p99, deror_dl, deror_starve, lib_s = simulate_deror(stream, deadlocks)
     fifo_p99, fifo_dl, fifo_starve = simulate_baseline(stream, deadlocks, static_priority=False)
     prio_p99, prio_dl, prio_starve = simulate_baseline(stream, deadlocks, static_priority=True)
-    elapsed_ms = (time.perf_counter() - t0) * 1000.0
+    elapsed_ms = lib_s * 1000.0
+    wall_ms = (time.perf_counter() - t_wall0) * 1000.0
 
     print("deror 20-Agent Swarm Contention Benchmark (200 epochs, 4 locks + 2 reviewer slots)")
     print(f"Runtime: {elapsed_ms:.2f} ms")
+    print(f"Wall time: {wall_ms:.2f} ms (incl. baselines & data generation)")
     print("-" * 78)
     print(
         f"{'Allocator':<24} {'p99 Urgent Wait':>17} {'Deadlocks Netted':>18} {'Starvation Rate':>16}"

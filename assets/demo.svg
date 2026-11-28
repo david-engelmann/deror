@@ -54,6 +54,6 @@
     <text x="28" y="214" fill="#94A3B8" class="mono l5">FIFO Queue                         10.0 ep                  0            0.49%</text>
     <text x="28" y="236" fill="#F87171" class="mono l6">Static Priority Flag                4.0 ep                  0           86.00%</text>
     <text x="28" y="258" fill="#334155" class="mono l7">------------------------------------------------------------------------------</text>
-    <text x="28" y="280" fill="#6EE7B7" class="mono l8">✓ 10x lower urgent p99 than FIFO &amp; 6.12% vs 86.00% starvation (15.30 ms)</text>
+    <text x="28" y="280" fill="#6EE7B7" class="mono l8">✓ 10x lower urgent p99 than FIFO &amp; 6.12% vs 86.00% starvation</text>
   </g>
 </svg>

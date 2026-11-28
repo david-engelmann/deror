@@ -164,7 +164,6 @@ Reproduce locally with `./.venv/bin/python benchmarks/bench_swarm_contention.py`
 
 ```text
 deror 20-Agent Swarm Contention Benchmark (200 epochs, 4 locks + 2 reviewer slots)
-Runtime: 15.30 ms
 ------------------------------------------------------------------------------
 Allocator                  p99 Urgent Wait   Deadlocks Netted  Starvation Rate
 ------------------------------------------------------------------------------
@@ -173,6 +172,10 @@ FIFO Queue                         10.0 ep                  0            0.49%
 Static Priority Flag                4.0 ep                  0           86.00%
 ------------------------------------------------------------------------------
 ```
+
+<!-- bench-provenance:start -->
+> **Library time:** median **12.28 ms** (IQR 10.81–25.93 ms) over 5 runs · wall time 51.00 ms · Apple M3 Max · rustc 1.99.1 (58cf8f9c3 2026-10-13) (Homebrew) · Python 3.12.7 · outcome lines verified identical across all runs · [raw results](./benchmarks/results/latest.json)
+<!-- bench-provenance:end -->
 
 ---
 
