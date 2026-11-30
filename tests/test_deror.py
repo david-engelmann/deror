@@ -251,3 +251,56 @@ def test_public_exports() -> None:
         "ResourceRequest",
         "ValuationRequest",
     }
+
+
+def test_stability_spot_instance() -> None:
+    ch = deror.Clearinghouse(100.0, 0.0, 1000.0)
+    for a in ("a0", "a1"):
+        ch.register_agent(a)
+    caps = {"r0": 1}
+    reqs = [
+        deror.ResourceRequest("a0", ["r0"], 30.0),
+        deror.ResourceRequest("a1", ["r0"], 50.0),
+    ]
+    res = ch.match_resources(reqs, caps)
+    # Higher bid wins; price is the rejected bid (second-price form).
+    assert res.assignments == {"a1": "r0"}
+    assert res.clearing_prices["r0"] == 30.0
+    assert ch.karma_balance("a1") == 70.0
+    assert ch.karma_balance("a0") == 100.0
+
+
+def test_karma_demurrage_and_jubilee_python() -> None:
+    ch = deror.Clearinghouse(100.0, 0.1, 1000.0)
+    ch.register_agent("a")
+    ch.advance_epoch()
+    assert math.isclose(ch.karma_balance("a"), 90.0)
+    ch.credit_yield("a", 60.0)
+    rep = ch.proclaim_jubilee("reset_to_baseline")
+    assert math.isclose(ch.karma_balance("a"), 100.0)
+    assert math.isclose(rep.karma_erased, rep.total_karma_before - rep.total_karma_after)
+
+
+def test_walrasian_vcg_spot() -> None:
+    ch = deror.Clearinghouse(10_000.0, 0.0, 100_000.0)
+    for a in ("a0", "a1"):
+        ch.register_agent(a)
+    reqs = [
+        deror.ValuationRequest("a0", {"r0": 10.0, "r1": 0.0}),
+        deror.ValuationRequest("a1", {"r0": 8.0, "r1": 6.0}),
+    ]
+    res = ch.match_walrasian(reqs, {"r0": 1, "r1": 1})
+    assert res.assignments == {"a0": "r0", "a1": "r1"}
+    # VCG: a0's externality = best without a0 (a1 takes r0 for 8) - (16 - 10) = 2.
+    assert math.isclose(res.debits["a0"], 2.0)
+    # a1's externality = best without a1 (10) - (16 - 6) = 0.
+    assert math.isclose(res.debits["a1"], 0.0)
+
+
+def test_netting_cycle_python() -> None:
+    ch = deror.Clearinghouse(100.0, 0.0, 1000.0)
+    plan = ch.net_deadlocks(
+        {"a": "ra", "b": "rb"}, {"a": "rb", "b": "ra"}
+    )
+    assert plan.agents_resolved == 2
+    assert len(plan.cycles) == 1 and len(plan.cycles[0]) == 2

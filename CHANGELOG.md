@@ -5,6 +5,23 @@ All notable changes to `deror` are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+- Phase 1 correctness hardening (brief §5, gates G1–G4):
+  `crates/deror/tests/phase1_oracles.rs` (8 tests) checks
+  Gale–Shapley stability (no blocking pair under the resources'
+  bid-then-id priority) of `match_resources` on 1,000 random
+  profiles with independently recomputed clearing prices and
+  balance updates, karma conservation under burn mode (total
+  falls by exactly the debits) and rebate mode (total conserved),
+  demurrage compounding and both jubilee modes, the Walrasian
+  matcher against brute-force maximum-welfare assignment with
+  exact VCG externality payments on 150 random instances,
+  deadlock-netting rotation validity, bundle atomicity, and a
+  10,000-mutation `from_bytes` fuzz that must never panic. Test
+  counts: **11 Rust** (3 unit + 8 integration), **11 Python**.
+
 ## [0.2.0] - 2026-11-27
 
 ### Added
