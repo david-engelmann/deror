@@ -18,6 +18,66 @@
 
 ---
 
+`deror` gives each agent a Karma balance that cannot be transferred and shrinks a little every epoch, assigns contended resources by agent-proposing deferred acceptance on Karma bids and debits each winner the highest bid its resource turned away, turns wait-for cycles among blocked agents into swap plans that release them, and periodically resets or haircuts large balances.
+
+## Run It
+
+From a fresh clone, with a stable Rust toolchain:
+
+```sh
+git clone https://github.com/david-engelmann/deror
+cd deror
+cargo run -q -p deror --example quickstart
+```
+
+Output:
+
+```text
+Assignments={"bg_01": "lock_0", "urg_01": "rev_0"} | ClearingPrices={"lock_0": 18.0, "rev_0": 25.0} | Unmatched=["bg_02"]
+Netted 3 agents across 1 cycle(s): [[SwapStep { agent_id: "bg_01", release_resource: "lock_1", acquire_resource: "lock_2" }, SwapStep { agent_id: "bg_02", release_resource: "lock_2", acquire_resource: "lock_0" }, SwapStep { agent_id: "urg_01", release_resource: "lock_0", acquire_resource: "lock_1" }]]
+Jubilee erased 7.50 Karma
+```
+
+The example is [`crates/deror/examples/quickstart.rs`](./crates/deror/examples/quickstart.rs). It registers three agents with 100 Karma each, matches them to one reviewer slot and one lock by deferred acceptance, nets a three-agent deadlock cycle, advances one epoch of demurrage and applies a progressive haircut above 80 Karma. The same flow through the Python bindings is [`examples/quickstart.py`](./examples/quickstart.py).
+
+## Scope
+
+| In scope | Entry point |
+| :--- | :--- |
+| Karma ledger with no transfer between agents, per-epoch demurrage and capped yield credits | `Clearinghouse::new`, `register_agent`, `credit_yield`, `advance_epoch` |
+| Optional rebate of collected debits to the registered agents that won nothing | `Clearinghouse::with_rebate` (Python `rebate_debits=True`) |
+| Single-unit matching on ranked preferences and one Karma bid, each winner debited the highest bid its resource rejected | `match_resources` |
+| Unit-demand matching on per-resource valuations, maximum-welfare assignment with VCG debits | `match_walrasian` |
+| All-or-nothing bundle requests ranked by bid over the square root of bundle size, each winner debited its critical bid | `match_bundles` |
+| Wait-for cycle netting for agents holding one resource or several | `net_deadlocks`, `net_multi_deadlocks` |
+| Jubilee reset to the starting balance, or a haircut on the part of each balance above a cap | `proclaim_jubilee` |
+| Ledger snapshots as bytes | `to_bytes`, `from_bytes` (Python pickling) |
+| Python bindings for the same API | `crates/deror-py` |
+
+| Out of scope | Notes |
+| :--- | :--- |
+| Acquiring or releasing real locks, or carrying out a swap plan | The crate returns assignments, debits and swap steps, and the caller applies them |
+| Moving Karma from one agent to another | There is no transfer call, by design (see [CONTRIBUTING.md](./CONTRIBUTING.md)) |
+| Exhaustive cycle search on very large wait-for graphs | Cycle enumeration stops at 2,000 cycles per strongly connected component and cycle packing at 15,000 search steps, and the best plan found so far is returned |
+| Money, networking and persistence | The crate is a pure library with `serde` and `thiserror` as its only dependencies |
+
+## Related Repos
+
+- [`vickrey`](https://github.com/david-engelmann/vickrey) picks contractors through score auctions and VCG procurement and sizes audit escrows.
+- [`harsanyi`](https://github.com/david-engelmann/harsanyi) assigns credit to agents in a pipeline and prunes the ones that cost more than they add.
+- [`chow`](https://github.com/david-engelmann/chow) routes work through inspection tiers and spot audits.
+- [`pigou`](https://github.com/david-engelmann/pigou) prices congestion and admission for shared resources.
+
+## Docs
+
+- [docs/README.md](./docs/README.md) is the docs index.
+- [docs/api.md](./docs/api.md) covers each public type and method, its inputs and its result fields.
+- [CHANGELOG.md](./CHANGELOG.md) lists changes by release.
+- [CONTRIBUTING.md](./CONTRIBUTING.md) lists the local checks.
+- [SECURITY.md](./SECURITY.md) covers reporting a vulnerability.
+
+---
+
 ## Why `deror` Exists
 
 Multi-agent swarms constantly contend over unpriced internal bottlenecks — repository write locks, merge queues, sandbox GPUs, and human reviewer slots:
@@ -40,18 +100,25 @@ Named after *deror* (דְּרוֹר — the classical *Jubilee* release from run
 
 ## Installation
 
-### Python (`PyPI` — prebuilt `abi3` wheels)
+The `deror` crate and Python package are not published to crates.io or PyPI yet, so install from the GitHub repository.
+
+### Rust (from git)
 
 ```bash
-pip install deror
-# or with uv:
-uv add deror
+cargo add deror --git https://github.com/david-engelmann/deror
 ```
 
-### Rust (`crates.io` — zero Python dependencies)
+### Python (build from source)
+
+The bindings build with [maturin](https://www.maturin.rs/) inside a virtual environment.
 
 ```bash
-cargo add deror
+git clone https://github.com/david-engelmann/deror
+cd deror
+python -m venv .venv
+source .venv/bin/activate
+pip install maturin
+maturin develop --release --manifest-path crates/deror-py/Cargo.toml
 ```
 
 ---
