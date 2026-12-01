@@ -278,6 +278,62 @@ def simulate_baseline(
     return percentile_99(urgent_waits), 0, 100.0 * starved / max(1, len(bg_waits))
 
 
+def run_reservation_leg() -> None:
+    """Advance lock reservations (0.4.0): zero double-booking, live.
+
+    A planner books `lock_0` for epochs 5..=7 ahead of time. Three
+    overlapping rival bookings are refused as conflicts; an adjacent
+    booking (8..=9) succeeds. Matches then run for epochs 0..9 with the
+    planner bidding 10 against rivals at 90/80: inside the planner's
+    window the planner holds `lock_0` despite the lowest bid, inside
+    8..=9 the adjacent holder does, and no epoch ever assigns `lock_0`
+    to two agents.
+    """
+    ch = Clearinghouse(initial_karma=10000.0, demurrage_rate=0.0, max_karma=10000.0)
+    for agent in ("planner", "rival_a", "rival_b"):
+        ch.register_agent(agent)
+    ch.reserve_lock("planner", "lock_0", 5, 7)
+    conflicts = 0
+    for agent, start, end in (("rival_a", 4, 6), ("rival_b", 7, 9), ("rival_a", 0, 5)):
+        try:
+            ch.reserve_lock(agent, "lock_0", start, end)
+        except ValueError as exc:
+            if "lock conflict" not in str(exc):
+                raise
+            conflicts += 1
+    ch.reserve_lock("rival_b", "lock_0", 8, 9)
+
+    caps = {"lock_0": 1, "lock_1": 1}
+    double_booked = 0
+    planner_epochs = 0
+    adjacent_epochs = 0
+    for ep in range(10):
+        reqs = [
+            ResourceRequest("planner", ["lock_0", "lock_1"], 10.0),
+            ResourceRequest("rival_a", ["lock_0", "lock_1"], 90.0),
+            ResourceRequest("rival_b", ["lock_0", "lock_1"], 80.0),
+        ]
+        res = ch.match_resources(reqs, caps)
+        holders = [a for a, r in res.assignments.items() if r == "lock_0"]
+        if len(holders) > 1:
+            double_booked += 1
+        if 5 <= ep <= 7 and holders == ["planner"]:
+            planner_epochs += 1
+        if ep in (8, 9) and holders == ["rival_b"]:
+            adjacent_epochs += 1
+        ch.advance_epoch()
+    print()
+    print("Advance-lock reservation leg (0.4.0)")
+    print(
+        f"Conflicting bookings refused: {conflicts} of 3; "
+        f"double-booked epochs: {double_booked} of 10"
+    )
+    print(
+        f"Planner held lock_0 through its window: {planner_epochs} of 3 epochs "
+        f"(bid 10 vs 90/80); adjacent holder: {adjacent_epochs} of 2 epochs"
+    )
+
+
 def main() -> None:
     t_wall0 = time.perf_counter()
     stream, deadlocks = build_epoch_stream(200)
@@ -315,6 +371,7 @@ def main() -> None:
         f"{prio_starve:>15.2f}%"
     )
     print("-" * 78)
+    run_reservation_leg()
 
 
 if __name__ == "__main__":

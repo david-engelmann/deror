@@ -22,6 +22,49 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   10,000-mutation `from_bytes` fuzz that must never panic. Test
   counts: **11 Rust** (3 unit + 8 integration), **11 Python**.
 
+## [0.4.0] - 2026-11-30
+
+### Added
+- Advance lock reservations (`LockReservation`,
+  `Clearinghouse::reserve_lock` / `cancel_lock`, queries `locks`,
+  `lock_at`, `active_locks`, `locks_for_agent`): exclusive access to
+  one resource over an inclusive future epoch window
+  `start_epoch..=end_epoch`. Windows must not start in the past;
+  overlapping bookings on the same resource are refused with the new
+  `LockConflict` error naming the holder and its window, so the lock
+  table is pairwise disjoint per resource at all times (zero
+  double-booking). While a lock covers the current epoch, all three
+  matchers run that resource's market over eligible bidders only: a
+  locked-out bid neither takes the resource nor sets its price in
+  `match_resources`, in the VCG counterfactuals of `match_walrasian`
+  (masked valuation matrix), or in the greedy grants of
+  `match_bundles`. Locks cost no Karma, expire as `advance_epoch`
+  passes their window, and round-trip through binary snapshots;
+  pre-0.4.0 snapshots load with an empty lock table, and crafted
+  snapshots carrying overlapping locks or duplicate lock ids are
+  rejected as corrupt. Serde restores enforce the same invariants
+  through a validating `TryFrom` shadow, so a crafted JSON payload
+  cannot restore a double-booked table either. New errors:
+  `InvalidLockWindow`, `LockConflict`, `UnknownLock`.
+- Oracles (`crates/deror/tests/phase2_locks.rs`, 8 tests): the zero
+  double-booking property as a 3,000-step randomized state machine
+  (reserve/cancel/advance) checked against an independent overlap
+  oracle after every operation; window validation and conflict
+  fields; per-matcher enforcement including the price-formation
+  exclusion in all three matchers; expiry and pruning; snapshot
+  round-trip, legacy compatibility, lock-id monotonicity across
+  cancel + restore, and serde-restore invariant enforcement.
+  Python bindings expose the full lock API (`LockReservation`).
+  Test counts: **19 Rust** (3 unit + 16 integration, plus 1 doc
+  test), **15 Python**.
+- Benchmark: `bench_swarm_contention.py` gains an advance-lock
+  reservation leg (a planner books `lock_0` for epochs 5–7 against
+  rivals bidding 80–90 against its 10: 3 of 3 conflicting bookings refused, 0
+  double-booked epochs, holder keeps the lock through its window);
+  the swarm line reproduces (1.0 ep p99 urgent wait, 60 deadlocks
+  netted, 6.12% starvation). Refreshed
+  `benchmarks/results/latest.json` (version 0.4.0).
+
 ## [0.2.0] - 2026-11-27
 
 ### Added
