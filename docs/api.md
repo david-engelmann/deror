@@ -21,7 +21,7 @@ In Python both constructors are `Clearinghouse(initial_karma=100.0, demurrage_ra
 | `register_agent(agent_id)` | Adds an agent with `initial_karma`. Empty or duplicate ids are errors. |
 | `karma_balance(agent_id)` | Returns the current balance. Unknown ids are errors. |
 | `credit_yield(agent_id, amount)` | Adds `amount` (finite, `>= 0`) to the balance, capped at `max_karma`, and returns the new balance. |
-| `advance_epoch()` | Multiplies every balance by `1 - demurrage_rate` and returns the new epoch number. |
+| `advance_epoch()` | Multiplies every balance by `1 - demurrage_rate`, drops lock reservations whose window has ended, and returns the new epoch number. |
 | `initial_karma()`, `demurrage_rate()`, `max_karma()`, `rebate_debits()`, `epoch()` | Read the settings and the epoch counter. These are properties in Python. |
 
 ## Matching
@@ -74,9 +74,27 @@ Both build a wait-for graph with an edge from `a` to `b` when `a` holds at least
 
 `JubileeReport` fields are `mode`, `agents_affected`, `total_karma_before`, `total_karma_after` and `karma_erased` (before minus after, negative when a reset raises balances).
 
+## Advance locks
+
+### `reserve_lock(agent_id, resource_id, start_epoch, end_epoch)`
+
+Books `resource_id` for one registered agent over the epochs `start_epoch` to `end_epoch`, both included, and returns a `LockReservation` with `id`, `agent_id`, `resource_id`, `start_epoch` and `end_epoch`. `covers(epoch)` tells whether the window includes an epoch. Errors are an empty agent or resource id, an unknown agent, `end_epoch` before `start_epoch`, a window that starts before the current epoch (`InvalidLockWindow`), and a window that overlaps any existing lock on the same resource (`LockConflict`, naming the holder and its window). Locks cost no Karma.
+
+While a lock covers the current epoch, `match_resources`, `match_walrasian` and `match_bundles` treat other agents' bids for that resource as ineligible, so those bids neither win it nor set its price.
+
+### Lock queries
+
+| Method | What it returns |
+| :--- | :--- |
+| `cancel_lock(lock_id)` | Removes the reservation and returns it. An unknown id is `UnknownLock`. |
+| `locks()` | Every live reservation, in booking order |
+| `lock_at(resource_id, epoch)` | The reservation covering that resource at that epoch, if any |
+| `active_locks(epoch)` | Every reservation covering that epoch |
+| `locks_for_agent(agent_id)` | Every reservation held by that agent |
+
 ## Snapshots
 
-`to_bytes()` writes the settings, epoch and balances as deterministic bytes, and `from_bytes(bytes)` restores them, rejecting corrupt or out-of-range data. In Python, `Clearinghouse` objects also support `pickle` through these.
+`to_bytes()` writes the settings, epoch, balances and lock reservations as deterministic bytes, and `from_bytes(bytes)` restores them, rejecting corrupt or out-of-range data, including overlapping locks. Snapshots written before 0.4.0 load with no locks. In Python, `Clearinghouse` objects also support `pickle` through these.
 
 ## Errors
 
