@@ -6,9 +6,7 @@
 
 **Non-monetary Karma clearinghouse, constrained Gale-Shapley matching, multilateral deadlock netting, and Jubilee resets for multi-agent swarms.**
 
-[![Crates.io](https://img.shields.io/crates/v/deror.svg?style=flat-square&logo=rust)](https://crates.io/crates/deror)
-[![PyPI](https://img.shields.io/pypi/v/deror.svg?style=flat-square&logo=python&logoColor=white)](https://pypi.org/project/deror/)
-[![Python 3.9+](https://img.shields.io/badge/python-3.9%2B%20(abi3)-3776AB?style=flat-square&logo=python&logoColor=white)](https://pypi.org/project/deror/)
+[![Python 3.9+](https://img.shields.io/badge/python-3.9%2B%20(abi3)-3776AB?style=flat-square&logo=python&logoColor=white)](./crates/deror-py/pyproject.toml)
 [![unsafe forbidden](https://img.shields.io/badge/unsafe-forbidden-10B981?style=flat-square&logo=rust)](./crates/deror/src/lib.rs)
 [![License: MIT](https://img.shields.io/badge/license-MIT-F43F5E?style=flat-square)](./LICENSE)
 
@@ -51,6 +49,7 @@ The example is [`crates/deror/examples/quickstart.rs`](./crates/deror/examples/q
 | All-or-nothing bundle requests ranked by bid over the square root of bundle size, each winner debited its critical bid | `match_bundles` |
 | Wait-for cycle netting for agents holding one resource or several | `net_deadlocks`, `net_multi_deadlocks` |
 | Jubilee reset to the starting balance, or a haircut on the part of each balance above a cap | `proclaim_jubilee` |
+| Booking a resource for one agent over a window of epochs, with overlapping bookings refused | `reserve_lock`, `cancel_lock`, `lock_at` |
 | Ledger snapshots as bytes | `to_bytes`, `from_bytes` (Python pickling) |
 | Python bindings for the same API | `crates/deror-py` |
 
@@ -94,7 +93,13 @@ Named after *deror* (דְּרוֹר — the classical *Jubilee* release from run
 
 ## Live Terminal Session
 
-![deror live terminal session](./assets/demo.svg)
+![deror benchmark terminal capture](./assets/demo.svg)
+
+This image is the benchmark's real output. [`docs/demo/capture.py`](./docs/demo/capture.py) runs the command and draws what it prints, so the image can be refreshed after a change. With the virtual environment from the Python install below active, run
+
+```sh
+python docs/demo/capture.py --out assets/demo.svg --title "deror swarm contention benchmark" --shown-command "python benchmarks/bench_swarm_contention.py" -- python benchmarks/bench_swarm_contention.py
+```
 
 ---
 
@@ -155,6 +160,13 @@ print(plan.cycles)  # [[('bg_01', 'lock_1', 'lock_2'), ('bg_02', 'lock_2', 'lock
 # 3. Epoch demurrage & periodic Jubilee reset
 ch.advance_epoch()
 report = ch.proclaim_jubilee(mode="progressive_haircut", cap=150.0, haircut_rate=0.5)
+```
+
+Output:
+
+```text
+{'bg_01': 'lock_0', 'urg_01': 'rev_0'} {'lock_0': 18.0, 'rev_0': 25.0} {'bg_01': 18.0, 'urg_01': 25.0}
+[[('bg_01', 'lock_1', 'lock_2'), ('bg_02', 'lock_2', 'lock_0'), ('urg_01', 'lock_0', 'lock_1')]]
 ```
 
 ### Rust
