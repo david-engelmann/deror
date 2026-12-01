@@ -155,6 +155,17 @@ flowchart LR
 | `match_bundles` | `(requests, capacities) -> BundleMatchResult` | Truthful Lehmann $\sqrt{\|S\|}$ all-or-nothing complementary lock allocation (`BundleRequest`). |
 | `net_deadlocks` / `net_multi_deadlocks` | `(holdings, wants) -> NettingPlan` | Single- and multi-lock Tarjan SCC + Johnson vertex-disjoint atomic swap `cycles`. |
 | `advance_epoch` / `proclaim_jubilee` | `(mode="reset_to_baseline", cap=None, haircut_rate=0.5) -> JubileeReport` | Exponential demurrage step and Jubilee inequality reset. |
+| `LockReservation` | `(id, agent_id, resource_id, start_epoch, end_epoch)` | An advance lock: exclusive access to one resource over an inclusive epoch window (0.4.0). |
+| `reserve_lock` / `cancel_lock` | `(agent_id, resource_id, start_epoch, end_epoch) -> LockReservation` | Book or cancel an advance lock. Overlapping bookings on a resource are refused (`LockConflict`): zero double-booking. |
+| `locks` / `lock_at` / `active_locks` / `locks_for_agent` | queries | Inspect the lock table. Expired locks are pruned by `advance_epoch`. |
+
+---
+
+## Advance Lock Reservations (0.4.0)
+
+Any registered agent can book a resource ahead of time with `reserve_lock(agent_id, resource_id, start_epoch, end_epoch)`. The window is inclusive, must not start in the past, and must not overlap any existing lock on the same resource: an overlapping booking is refused with a `LockConflict` naming the current holder and its window, so the lock table is pairwise disjoint per resource at all times (zero double-booking, fuzz-verified as a randomized state machine against an independent overlap oracle). While a lock covers the current epoch, all three matchers run that resource's market over eligible bidders only: a locked-out bid neither takes the resource nor sets its price, in `match_resources`, in the VCG counterfactuals of `match_walrasian` (computed on the masked valuation matrix), and in the greedy grants of `match_bundles`. Locks cost no Karma, expire as `advance_epoch` passes their window, and persist through binary snapshots (pre-0.4.0 snapshots load with an empty lock table).
+
+The benchmark's reservation leg books `lock_0` for epochs 5–7 against rivals bidding 80–90 against its 10: all three conflicting bookings are refused, the planner holds the lock for all 3 epochs of its window, an adjacent booking holds the following 2, and no epoch double-books.
 
 ---
 
@@ -171,10 +182,14 @@ deror (Karma + GS)                  1.0 ep                 60            6.12%
 FIFO Queue                         10.0 ep                  0            0.49%
 Static Priority Flag                4.0 ep                  0           86.00%
 ------------------------------------------------------------------------------
+
+Advance-lock reservation leg (0.4.0)
+Conflicting bookings refused: 3 of 3; double-booked epochs: 0 of 10
+Planner held lock_0 through its window: 3 of 3 epochs (bid 10 vs 90/80); adjacent holder: 2 of 2 epochs
 ```
 
 <!-- bench-provenance:start -->
-> **Library time:** median **12.28 ms** (IQR 10.81–25.93 ms) over 5 runs · wall time 51.00 ms · Apple M3 Max · rustc 1.99.1 (58cf8f9c3 2026-10-13) (Homebrew) · Python 3.12.7 · outcome lines verified identical across all runs · [raw results](./benchmarks/results/latest.json)
+> **Library time:** median **62.55 ms** (IQR 27.47–111.08 ms) over 5 runs · median wall 1201.93 ms · AMD EPYC 9D25 (Muse VM, shared) · rustc 1.91.1 · Python 3.12.3 · measured at parent 731cd4f · [raw results](./benchmarks/results/latest.json)
 <!-- bench-provenance:end -->
 
 ---

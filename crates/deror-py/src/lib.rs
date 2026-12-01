@@ -4,9 +4,9 @@ use std::str::FromStr;
 use deror::{
     BundleMatchResult as CoreBundleMatchResult, BundleRequest as CoreBundleRequest,
     Clearinghouse as CoreClearinghouse, DerorError, JubileeMode,
-    JubileeReport as CoreJubileeReport, MatchResult as CoreMatchResult,
-    NettingPlan as CoreNettingPlan, ResourceRequest as CoreResourceRequest,
-    ValuationRequest as CoreValuationRequest,
+    JubileeReport as CoreJubileeReport, LockReservation as CoreLockReservation,
+    MatchResult as CoreMatchResult, NettingPlan as CoreNettingPlan,
+    ResourceRequest as CoreResourceRequest, ValuationRequest as CoreValuationRequest,
 };
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
@@ -323,6 +323,55 @@ impl PyJubileeReport {
     }
 }
 
+#[pyclass(name = "LockReservation", module = "deror", frozen)]
+#[derive(Debug, Clone)]
+pub struct PyLockReservation {
+    inner: CoreLockReservation,
+}
+
+#[pymethods]
+impl PyLockReservation {
+    #[getter]
+    fn id(&self) -> u64 {
+        self.inner.id
+    }
+
+    #[getter]
+    fn agent_id(&self) -> &str {
+        &self.inner.agent_id
+    }
+
+    #[getter]
+    fn resource_id(&self) -> &str {
+        &self.inner.resource_id
+    }
+
+    #[getter]
+    fn start_epoch(&self) -> u64 {
+        self.inner.start_epoch
+    }
+
+    #[getter]
+    fn end_epoch(&self) -> u64 {
+        self.inner.end_epoch
+    }
+
+    fn covers(&self, epoch: u64) -> bool {
+        self.inner.covers(epoch)
+    }
+
+    fn __repr__(&self) -> String {
+        format!(
+            "LockReservation(id={}, agent_id='{}', resource_id='{}', start_epoch={}, end_epoch={})",
+            self.inner.id,
+            self.inner.agent_id,
+            self.inner.resource_id,
+            self.inner.start_epoch,
+            self.inner.end_epoch
+        )
+    }
+}
+
 #[pyclass(name = "Clearinghouse", module = "deror")]
 pub struct PyClearinghouse {
     inner: CoreClearinghouse,
@@ -459,6 +508,59 @@ impl PyClearinghouse {
         self.inner.advance_epoch()
     }
 
+    fn reserve_lock(
+        &mut self,
+        agent_id: String,
+        resource_id: String,
+        start_epoch: u64,
+        end_epoch: u64,
+    ) -> PyResult<PyLockReservation> {
+        let inner = self
+            .inner
+            .reserve_lock(agent_id, resource_id, start_epoch, end_epoch)
+            .map_err(to_py_err)?;
+        Ok(PyLockReservation { inner })
+    }
+
+    fn cancel_lock(&mut self, lock_id: u64) -> PyResult<PyLockReservation> {
+        let inner = self.inner.cancel_lock(lock_id).map_err(to_py_err)?;
+        Ok(PyLockReservation { inner })
+    }
+
+    fn locks(&self) -> Vec<PyLockReservation> {
+        self.inner
+            .locks()
+            .iter()
+            .cloned()
+            .map(|inner| PyLockReservation { inner })
+            .collect()
+    }
+
+    fn lock_at(&self, resource_id: &str, epoch: u64) -> Option<PyLockReservation> {
+        self.inner
+            .lock_at(resource_id, epoch)
+            .cloned()
+            .map(|inner| PyLockReservation { inner })
+    }
+
+    fn active_locks(&self, epoch: u64) -> Vec<PyLockReservation> {
+        self.inner
+            .active_locks(epoch)
+            .into_iter()
+            .cloned()
+            .map(|inner| PyLockReservation { inner })
+            .collect()
+    }
+
+    fn locks_for_agent(&self, agent_id: &str) -> Vec<PyLockReservation> {
+        self.inner
+            .locks_for_agent(agent_id)
+            .into_iter()
+            .cloned()
+            .map(|inner| PyLockReservation { inner })
+            .collect()
+    }
+
     #[pyo3(signature = (mode="reset_to_baseline", cap=None, haircut_rate=0.5))]
     fn proclaim_jubilee(
         &mut self,
@@ -500,6 +602,7 @@ fn _deror(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<PyBundleMatchResult>()?;
     m.add_class::<PyNettingPlan>()?;
     m.add_class::<PyJubileeReport>()?;
+    m.add_class::<PyLockReservation>()?;
     m.add_class::<PyClearinghouse>()?;
     Ok(())
 }

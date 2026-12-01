@@ -84,6 +84,19 @@ pub enum DerorError {
     InvalidJubileeMode(String),
     #[error("invalid jubilee parameters: {0}")]
     InvalidJubileeParams(&'static str),
+    #[error("invalid lock window: {0}")]
+    InvalidLockWindow(&'static str),
+    #[error(
+        "lock conflict on resource '{resource}': already locked by '{holder}' for epochs {start_epoch}..={end_epoch}"
+    )]
+    LockConflict {
+        resource: String,
+        holder: String,
+        start_epoch: u64,
+        end_epoch: u64,
+    },
+    #[error("unknown lock reservation: {0}")]
+    UnknownLock(u64),
     #[error("invalid or corrupted binary snapshot: {0}")]
     InvalidSnapshot(&'static str),
 }
@@ -290,8 +303,39 @@ pub struct JubileeReport {
     pub karma_erased: f64,
 }
 
+/// An advance lock reservation: exclusive access to one resource for the
+/// inclusive epoch window `start_epoch..=end_epoch`, booked ahead of time
+/// via [`Clearinghouse::reserve_lock`].
+///
+/// Locks on the same resource never overlap (zero double-booking): a
+/// reservation that would overlap an existing lock on the resource is
+/// refused with [`DerorError::LockConflict`]. While a lock covers the
+/// current epoch, the matchers grant that resource only to its holder.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LockReservation {
+    pub id: u64,
+    pub agent_id: String,
+    pub resource_id: String,
+    pub start_epoch: u64,
+    pub end_epoch: u64,
+}
+
+impl LockReservation {
+    /// Whether this lock covers `epoch`.
+    #[must_use]
+    pub const fn covers(&self, epoch: u64) -> bool {
+        self.start_epoch <= epoch && epoch <= self.end_epoch
+    }
+
+    /// Whether two windows overlap (inclusive on both ends).
+    const fn overlaps(&self, start_epoch: u64, end_epoch: u64) -> bool {
+        self.start_epoch <= end_epoch && start_epoch <= self.end_epoch
+    }
+}
+
 /// Non-monetary Karma clearinghouse, Gale-Shapley / Walrasian / bundle matcher, cycle netter, and Jubilee engine.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(try_from = "ClearinghouseSnapshot")]
 pub struct Clearinghouse {
     initial_karma: f64,
     demurrage_rate: f64,
@@ -299,6 +343,83 @@ pub struct Clearinghouse {
     rebate_debits: bool,
     epoch: u64,
     balances: BTreeMap<String, f64>,
+    #[serde(default)]
+    locks: Vec<LockReservation>,
+    #[serde(default)]
+    next_lock_id: u64,
+}
+
+/// Deserialization shadow for [`Clearinghouse`]: mirrors its fields so
+/// the `TryFrom` conversion can enforce the same lock-table invariants
+/// as [`Clearinghouse::from_bytes`] on serde restores (no overlapping
+/// locks, no duplicate or out-of-range lock ids, no locks for unknown
+/// agents, no inverted windows). Without it, a crafted JSON payload
+/// could restore a double-booked lock table that the binary format
+/// would have rejected.
+#[derive(Deserialize)]
+struct ClearinghouseSnapshot {
+    initial_karma: f64,
+    demurrage_rate: f64,
+    max_karma: f64,
+    rebate_debits: bool,
+    epoch: u64,
+    balances: BTreeMap<String, f64>,
+    #[serde(default)]
+    locks: Vec<LockReservation>,
+    #[serde(default)]
+    next_lock_id: u64,
+}
+
+impl TryFrom<ClearinghouseSnapshot> for Clearinghouse {
+    type Error = DerorError;
+
+    fn try_from(s: ClearinghouseSnapshot) -> Result<Self, DerorError> {
+        let mut ch = Self::with_rebate(
+            s.initial_karma,
+            s.demurrage_rate,
+            s.max_karma,
+            s.rebate_debits,
+        )?;
+        ch.epoch = s.epoch;
+        for (aid, &bal) in &s.balances {
+            if aid.trim().is_empty() {
+                return Err(DerorError::EmptyAgentId);
+            }
+            if !bal.is_finite() || bal < 0.0 || bal > s.max_karma {
+                return Err(DerorError::InvalidSnapshot("balance out of range"));
+            }
+        }
+        ch.balances = s.balances;
+        if s.next_lock_id > (1 << 62) {
+            return Err(DerorError::InvalidSnapshot("next lock id out of range"));
+        }
+        ch.next_lock_id = s.next_lock_id;
+        let mut seen_ids = HashSet::new();
+        for lock in s.locks {
+            if lock.id == 0 || lock.id > (1 << 62) || !seen_ids.insert(lock.id) {
+                return Err(DerorError::InvalidSnapshot(
+                    "lock id out of range or duplicate",
+                ));
+            }
+            if lock.agent_id.trim().is_empty() || lock.resource_id.trim().is_empty() {
+                return Err(DerorError::InvalidSnapshot("blank id in lock"));
+            }
+            if !ch.balances.contains_key(&lock.agent_id) {
+                return Err(DerorError::InvalidSnapshot("lock for unknown agent"));
+            }
+            if lock.end_epoch < lock.start_epoch {
+                return Err(DerorError::InvalidSnapshot("lock window inverted"));
+            }
+            if ch.locks.iter().any(|other: &LockReservation| {
+                other.resource_id == lock.resource_id
+                    && other.overlaps(lock.start_epoch, lock.end_epoch)
+            }) {
+                return Err(DerorError::InvalidSnapshot("overlapping locks"));
+            }
+            ch.locks.push(lock);
+        }
+        Ok(ch)
+    }
 }
 
 impl Clearinghouse {
@@ -338,6 +459,8 @@ impl Clearinghouse {
             rebate_debits,
             epoch: 0,
             balances: BTreeMap::new(),
+            locks: Vec::new(),
+            next_lock_id: 1,
         })
     }
 
@@ -400,13 +523,137 @@ impl Clearinghouse {
     }
 
     /// Advance one epoch, applying exponential demurrage `k_a <- k_a * (1 - delta)`.
+    ///
+    /// Lock reservations whose window has ended (`end_epoch` before the
+    /// new current epoch) expire and are pruned.
     pub fn advance_epoch(&mut self) -> u64 {
         let retention = 1.0 - self.demurrage_rate;
         for bal in self.balances.values_mut() {
             *bal = (*bal * retention).clamp(0.0, self.max_karma);
         }
         self.epoch = self.epoch.saturating_add(1);
+        let now = self.epoch;
+        self.locks.retain(|lock| lock.end_epoch >= now);
         self.epoch
+    }
+
+    /// Book an advance lock: exclusive access to `resource_id` for the
+    /// inclusive epoch window `start_epoch..=end_epoch`.
+    ///
+    /// The window must satisfy `end_epoch >= start_epoch` and
+    /// `start_epoch >= current epoch` (no retroactive locks). If any
+    /// existing lock on the same resource overlaps the window, the
+    /// reservation is refused with [`DerorError::LockConflict`] naming
+    /// the current holder and its window: locks on a resource are
+    /// pairwise disjoint, always (zero double-booking). Locks cost no
+    /// Karma. While a lock covers the current epoch, the matchers run
+    /// that resource's market over eligible bidders only: a locked-out
+    /// bid neither takes the resource nor sets its price.
+    pub fn reserve_lock(
+        &mut self,
+        agent_id: impl Into<String>,
+        resource_id: impl Into<String>,
+        start_epoch: u64,
+        end_epoch: u64,
+    ) -> Result<LockReservation, DerorError> {
+        let agent_id = agent_id.into();
+        let resource_id = resource_id.into();
+        if agent_id.trim().is_empty() {
+            return Err(DerorError::EmptyAgentId);
+        }
+        if resource_id.trim().is_empty() {
+            return Err(DerorError::EmptyResourceId);
+        }
+        if !self.balances.contains_key(&agent_id) {
+            return Err(DerorError::UnknownAgent(agent_id));
+        }
+        if end_epoch < start_epoch {
+            return Err(DerorError::InvalidLockWindow(
+                "end_epoch precedes start_epoch",
+            ));
+        }
+        if start_epoch < self.epoch {
+            return Err(DerorError::InvalidLockWindow(
+                "start_epoch is in the past (locks are booked in advance)",
+            ));
+        }
+        if let Some(existing) = self
+            .locks
+            .iter()
+            .find(|lock| lock.resource_id == resource_id && lock.overlaps(start_epoch, end_epoch))
+        {
+            return Err(DerorError::LockConflict {
+                resource: resource_id,
+                holder: existing.agent_id.clone(),
+                start_epoch: existing.start_epoch,
+                end_epoch: existing.end_epoch,
+            });
+        }
+        let max_live_id = self.locks.iter().map(|lock| lock.id).max().unwrap_or(0);
+        let id = self.next_lock_id.max(max_live_id.saturating_add(1)).max(1);
+        self.next_lock_id = id.saturating_add(1);
+        let reservation = LockReservation {
+            id,
+            agent_id,
+            resource_id,
+            start_epoch,
+            end_epoch,
+        };
+        self.locks.push(reservation.clone());
+        Ok(reservation)
+    }
+
+    /// Cancel a lock reservation by id, returning the removed reservation.
+    pub fn cancel_lock(&mut self, lock_id: u64) -> Result<LockReservation, DerorError> {
+        let Some(pos) = self.locks.iter().position(|lock| lock.id == lock_id) else {
+            return Err(DerorError::UnknownLock(lock_id));
+        };
+        Ok(self.locks.remove(pos))
+    }
+
+    /// All live lock reservations, in booking order.
+    #[must_use]
+    pub fn locks(&self) -> &[LockReservation] {
+        &self.locks
+    }
+
+    /// The lock covering `resource_id` at `epoch`, if one is booked.
+    #[must_use]
+    pub fn lock_at(&self, resource_id: &str, epoch: u64) -> Option<&LockReservation> {
+        self.locks
+            .iter()
+            .find(|lock| lock.resource_id == resource_id && lock.covers(epoch))
+    }
+
+    /// All locks covering `epoch`.
+    #[must_use]
+    pub fn active_locks(&self, epoch: u64) -> Vec<&LockReservation> {
+        self.locks
+            .iter()
+            .filter(|lock| lock.covers(epoch))
+            .collect()
+    }
+
+    /// All locks held by `agent_id`.
+    #[must_use]
+    pub fn locks_for_agent(&self, agent_id: &str) -> Vec<&LockReservation> {
+        self.locks
+            .iter()
+            .filter(|lock| lock.agent_id == agent_id)
+            .collect()
+    }
+
+    /// Holder of the lock covering `resource_id` at the current epoch, if any.
+    fn lock_holder_now(&self, resource_id: &str) -> Option<&str> {
+        self.lock_at(resource_id, self.epoch)
+            .map(|lock| lock.agent_id.as_str())
+    }
+
+    /// Whether `agent_id` is locked out of `resource_id` at the current
+    /// epoch (a lock exists and someone else holds it).
+    fn locked_out(&self, resource_id: &str, agent_id: &str) -> bool {
+        self.lock_holder_now(resource_id)
+            .is_some_and(|holder| holder != agent_id)
     }
 
     fn apply_debits_and_optional_rebate(&mut self, debits: &BTreeMap<String, f64>) {
@@ -527,6 +774,19 @@ impl Clearinghouse {
             let r_name = sorted_reqs[a_idx].preferences[choice_pos].as_str();
             let r_idx = res_index[r_name];
             let cap = res_caps[r_idx];
+
+            // A lock on this resource held by another agent at the
+            // current epoch removes this proposer from the resource's
+            // market entirely: the proposal is rejected and its bid
+            // does not record toward the clearing price (price
+            // formation runs over eligible bidders only).
+            let locked_out = self.locked_out(r_name, &sorted_reqs[a_idx].agent_id);
+            if locked_out {
+                if next_choice[a_idx] < sorted_reqs[a_idx].preferences.len() {
+                    free_queue.push_back(a_idx);
+                }
+                continue;
+            }
 
             if cap == 0 {
                 let bid = sorted_reqs[a_idx].bid;
@@ -671,7 +931,17 @@ impl Clearinghouse {
             let bal = self.balances[&req.agent_id];
             for (s, &r_idx) in slot_to_res.iter().enumerate() {
                 let r_name = &res_ids[r_idx];
-                let v = req.valuations.get(r_name).copied().unwrap_or(0.0).min(bal);
+                // A resource locked by another agent at the current
+                // epoch is worth nothing to this agent in this match:
+                // it cannot be assigned it (assignments require a
+                // positive value), and the VCG counterfactuals are
+                // computed on the same masked matrix.
+                let locked_out = self.locked_out(r_name, &req.agent_id);
+                let v = if locked_out {
+                    0.0
+                } else {
+                    req.valuations.get(r_name).copied().unwrap_or(0.0).min(bal)
+                };
                 raw_val[a][s] = v;
             }
         }
@@ -805,11 +1075,22 @@ impl Clearinghouse {
                 .then_with(|| clamped_reqs[a].agent_id.cmp(&clamped_reqs[b].agent_id))
         });
 
+        // A bundle touching a resource locked by another agent at the
+        // current epoch can never be granted in this match.
+        let lock_blocked: Vec<bool> = clamped_reqs
+            .iter()
+            .map(|req| {
+                req.resources
+                    .iter()
+                    .any(|r| self.locked_out(r, &req.agent_id))
+            })
+            .collect();
+
         let run_greedy = |skip: Option<usize>| -> (Vec<bool>, Vec<usize>) {
             let mut rem = base_caps.clone();
             let mut won = vec![false; n];
             for &idx in &order {
-                if Some(idx) == skip {
+                if Some(idx) == skip || lock_blocked[idx] {
                     continue;
                 }
                 if req_res_indices[idx].iter().all(|&ri| rem[ri] >= 1) {
@@ -841,7 +1122,7 @@ impl Clearinghouse {
             let mut rem_cf = base_caps.clone();
             let mut critical_density = 0.0_f64;
             for &idx in &order {
-                if idx == i {
+                if idx == i || lock_blocked[idx] {
                     continue;
                 }
                 if req_res_indices[idx].iter().all(|&ri| rem_cf[ri] >= 1) {
@@ -1089,6 +1370,22 @@ impl Clearinghouse {
             buf.extend_from_slice(b);
             buf.extend_from_slice(&bal.to_le_bytes());
         }
+        // Trailing lock section (0.4.0+). Pre-0.4.0 snapshots end after
+        // the balances; `from_bytes` reads this section only when bytes
+        // remain, so legacy snapshots load with no locks.
+        buf.extend_from_slice(&self.next_lock_id.to_le_bytes());
+        buf.extend_from_slice(&(self.locks.len() as u64).to_le_bytes());
+        for lock in &self.locks {
+            let a = lock.agent_id.as_bytes();
+            buf.extend_from_slice(&(a.len() as u64).to_le_bytes());
+            buf.extend_from_slice(a);
+            let r = lock.resource_id.as_bytes();
+            buf.extend_from_slice(&(r.len() as u64).to_le_bytes());
+            buf.extend_from_slice(r);
+            buf.extend_from_slice(&lock.id.to_le_bytes());
+            buf.extend_from_slice(&lock.start_epoch.to_le_bytes());
+            buf.extend_from_slice(&lock.end_epoch.to_le_bytes());
+        }
         buf
     }
 
@@ -1128,27 +1425,79 @@ impl Clearinghouse {
         let mut ch = Self::with_rebate(initial_karma, demurrage_rate, max_karma, rebate_debits)?;
         ch.epoch = epoch;
 
+        let rd_str = |b: &[u8], p: &mut usize| -> Result<String, DerorError> {
+            let len = usize::try_from(rd_u64(b, p)?)
+                .map_err(|_| DerorError::InvalidSnapshot("id len overflow"))?;
+            if *p + len > b.len() {
+                return Err(DerorError::InvalidSnapshot("EOF reading id"));
+            }
+            let s = std::str::from_utf8(&b[*p..*p + len])
+                .map_err(|_| DerorError::InvalidSnapshot("invalid UTF-8"))?
+                .to_owned();
+            *p += len;
+            Ok(s)
+        };
+
         let n_agents = usize::try_from(rd_u64(bytes, &mut pos)?)
             .map_err(|_| DerorError::InvalidSnapshot("agent count overflow"))?;
         if n_agents > 1_000_000 {
             return Err(DerorError::InvalidSnapshot("excessive agent count"));
         }
         for _ in 0..n_agents {
-            let len = usize::try_from(rd_u64(bytes, &mut pos)?)
-                .map_err(|_| DerorError::InvalidSnapshot("id len overflow"))?;
-            if pos + len > bytes.len() {
-                return Err(DerorError::InvalidSnapshot("EOF reading agent id"));
-            }
-            let aid = std::str::from_utf8(&bytes[pos..pos + len])
-                .map_err(|_| DerorError::InvalidSnapshot("invalid UTF-8"))?
-                .to_owned();
-            pos += len;
+            let aid = rd_str(bytes, &mut pos)?;
             let bal = rd_f64(bytes, &mut pos)?;
             if bal < 0.0 || bal > max_karma + 1e-9 {
                 return Err(DerorError::InvalidSnapshot("balance out of range"));
             }
             if ch.balances.insert(aid, bal.min(max_karma)).is_some() {
                 return Err(DerorError::InvalidSnapshot("duplicate agent in snapshot"));
+            }
+        }
+        if pos < bytes.len() {
+            // Trailing lock section written by 0.4.0+.
+            ch.next_lock_id = rd_u64(bytes, &mut pos)?;
+            if ch.next_lock_id > (1 << 62) {
+                return Err(DerorError::InvalidSnapshot("next lock id out of range"));
+            }
+            let n_locks = usize::try_from(rd_u64(bytes, &mut pos)?)
+                .map_err(|_| DerorError::InvalidSnapshot("lock count overflow"))?;
+            if n_locks > 100_000 {
+                return Err(DerorError::InvalidSnapshot("excessive lock count"));
+            }
+            let mut seen_ids = HashSet::with_capacity(n_locks);
+            for _ in 0..n_locks {
+                let agent_id = rd_str(bytes, &mut pos)?;
+                let resource_id = rd_str(bytes, &mut pos)?;
+                let id = rd_u64(bytes, &mut pos)?;
+                let start_epoch = rd_u64(bytes, &mut pos)?;
+                let end_epoch = rd_u64(bytes, &mut pos)?;
+                if id == 0 || id > (1 << 62) {
+                    return Err(DerorError::InvalidSnapshot("lock id out of range"));
+                }
+                if agent_id.trim().is_empty() || resource_id.trim().is_empty() {
+                    return Err(DerorError::InvalidSnapshot("blank id in lock"));
+                }
+                if !ch.balances.contains_key(&agent_id) {
+                    return Err(DerorError::InvalidSnapshot("lock for unknown agent"));
+                }
+                if end_epoch < start_epoch {
+                    return Err(DerorError::InvalidSnapshot("lock window inverted"));
+                }
+                if !seen_ids.insert(id) {
+                    return Err(DerorError::InvalidSnapshot("duplicate lock id"));
+                }
+                if ch.locks.iter().any(|lock: &LockReservation| {
+                    lock.resource_id == resource_id && lock.overlaps(start_epoch, end_epoch)
+                }) {
+                    return Err(DerorError::InvalidSnapshot("overlapping locks"));
+                }
+                ch.locks.push(LockReservation {
+                    id,
+                    agent_id,
+                    resource_id,
+                    start_epoch,
+                    end_epoch,
+                });
             }
         }
         if pos != bytes.len() {

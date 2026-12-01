@@ -246,6 +246,7 @@ def test_public_exports() -> None:
         "BundleRequest",
         "Clearinghouse",
         "JubileeReport",
+        "LockReservation",
         "MatchResult",
         "NettingPlan",
         "ResourceRequest",
@@ -304,3 +305,90 @@ def test_netting_cycle_python() -> None:
     )
     assert plan.agents_resolved == 2
     assert len(plan.cycles) == 1 and len(plan.cycles[0]) == 2
+
+
+def test_lock_reservation_conflict_and_cancel() -> None:
+    ch = Clearinghouse(initial_karma=200.0, demurrage_rate=0.0, max_karma=1000.0)
+    ch.register_agent("ada")
+    ch.register_agent("bob")
+    lock = ch.reserve_lock("ada", "gpu", 2, 4)
+    assert lock.agent_id == "ada" and lock.resource_id == "gpu"
+    assert lock.covers(2) and lock.covers(4) and not lock.covers(5)
+    with pytest.raises(ValueError, match="lock conflict"):
+        ch.reserve_lock("bob", "gpu", 4, 6)
+    # Adjacent window and other resources are fine.
+    ch.reserve_lock("bob", "gpu", 5, 6)
+    ch.reserve_lock("bob", "cpu", 2, 4)
+    assert len(ch.locks_for_agent("bob")) == 2
+    at3 = ch.lock_at("gpu", 3)
+    assert at3 is not None and at3.agent_id == "ada"
+    assert ch.lock_at("gpu", 9) is None
+    removed = ch.cancel_lock(lock.id)
+    assert removed.id == lock.id
+    with pytest.raises(ValueError, match="unknown lock"):
+        ch.cancel_lock(lock.id)
+    # The freed window can be rebooked.
+    ch.reserve_lock("bob", "gpu", 3, 4)
+
+
+def test_lock_window_validation() -> None:
+    ch = Clearinghouse(initial_karma=200.0, demurrage_rate=0.0, max_karma=1000.0)
+    ch.register_agent("ada")
+    with pytest.raises(ValueError, match="invalid lock window"):
+        ch.reserve_lock("ada", "gpu", 5, 3)
+    with pytest.raises(ValueError, match="unknown agent"):
+        ch.reserve_lock("mallory", "gpu", 1, 2)
+    ch.advance_epoch()
+    ch.advance_epoch()
+    with pytest.raises(ValueError, match="invalid lock window"):
+        ch.reserve_lock("ada", "gpu", 1, 9)
+
+
+def test_locks_enforced_in_matches_and_expire() -> None:
+    ch = Clearinghouse(initial_karma=200.0, demurrage_rate=0.0, max_karma=1000.0)
+    ch.register_agent("a_rival")
+    ch.register_agent("b_holder")
+    ch.reserve_lock("b_holder", "gpu", 1, 2)
+    ch.advance_epoch()
+    caps = {"gpu": 1, "cpu": 1}
+    reqs = [
+        ResourceRequest("a_rival", ["gpu", "cpu"], 80.0),
+        ResourceRequest("b_holder", ["gpu"], 50.0),
+    ]
+    res = ch.match_resources(reqs, caps)
+    assert res.assignments["b_holder"] == "gpu"
+    assert res.assignments["a_rival"] == "cpu"
+    assert res.clearing_prices["gpu"] == 0.0  # locked-out bid sets no price
+    # Walrasian: the rival's 90 valuation cannot take the locked gpu.
+    vals = [
+        ValuationRequest("a_rival", {"gpu": 90.0, "cpu": 10.0}),
+        ValuationRequest("b_holder", {"gpu": 20.0, "cpu": 5.0}),
+    ]
+    res2 = ch.match_walrasian(vals, caps)
+    assert res2.assignments["b_holder"] == "gpu"
+    assert res2.assignments["a_rival"] == "cpu"
+    # Bundles: a rival bundle touching the locked gpu is not granted.
+    bundles = [
+        BundleRequest("a_rival", ["gpu", "cpu"], 90.0),
+        BundleRequest("b_holder", ["gpu"], 20.0),
+    ]
+    res3 = ch.match_bundles(bundles, caps)
+    assert res3.granted_bundles["b_holder"] == ["gpu"]
+    assert "a_rival" in res3.unmatched_agents
+    # Expiry: after the window the lock is pruned and the rival wins.
+    ch.advance_epoch()
+    ch.advance_epoch()
+    assert ch.locks() == []
+    res4 = ch.match_resources(reqs, caps)
+    assert res4.assignments["a_rival"] == "gpu"
+
+
+def test_locks_snapshot_roundtrip() -> None:
+    ch = Clearinghouse(initial_karma=200.0, demurrage_rate=0.0, max_karma=1000.0)
+    ch.register_agent("ada")
+    first = ch.reserve_lock("ada", "gpu", 2, 4)
+    restored = Clearinghouse.from_bytes(ch.to_bytes())
+    assert [lock.id for lock in restored.locks()] == [first.id]
+    via_pickle = pickle.loads(pickle.dumps(ch))
+    restored_lock = via_pickle.lock_at("gpu", 3)
+    assert restored_lock is not None and restored_lock.id == first.id

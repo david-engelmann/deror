@@ -1,32 +1,43 @@
 {
   "bench_script": "benchmarks/bench_swarm_contention.py",
   "iqr_library_ms": [
-    10.81,
-    25.93
+    27.47,
+    111.08
+  ],
+  "iqr_wall_ms": [
+    679.007361999993,
+    1302.737413000159
   ],
   "machine": {
-    "cpu": "Apple M3 Max",
+    "cpu": "AMD EPYC 9D25 (Muse VM, shared)",
     "loadavg": [
-      112.26904296875,
-      103.4033203125,
-      115.544921875
+      25.31591796875,
+      18.8154296875,
+      14.54248046875
     ],
-    "platform": "macOS-14.6-arm64-arm-64bit",
-    "python": "3.12.7",
-    "rustc": "rustc 1.99.1 (58cf8f9c3 2026-10-13) (Homebrew)"
+    "platform": "Linux-7.0.0-44-generic-x86_64-with-glibc2.39",
+    "python": "3.12.3",
+    "rustc": "1.91.1"
   },
-  "measured_at_parent_sha": "d61ff91",
-  "measured_on": "2026-11-28",
-  "median_library_ms": 12.28,
-  "median_wall_ms": 51.0,
+  "measured_at_parent_sha": "731cd4f",
+  "measured_on": "2026-11-30",
+  "median_library_ms": 62.55,
+  "median_wall_ms": 1201.9314980000217,
   "repo": "deror",
   "runs_library_ms": [
-    28.31,
-    23.55,
-    12.28,
-    10.15,
-    11.47
+    14.13,
+    111.08,
+    188.87,
+    62.55,
+    27.47
   ],
-  "stdout": "deror 20-Agent Swarm Contention Benchmark (200 epochs, 4 locks + 2 reviewer slots)\nRuntime: 12.28 ms\nWall time: 47.53 ms (incl. baselines & data generation)\n------------------------------------------------------------------------------\nAllocator                  p99 Urgent Wait   Deadlocks Netted  Starvation Rate\n------------------------------------------------------------------------------\nderor (Karma + GS)                  1.0 ep                 60            6.12%\nFIFO Queue                         10.0 ep                  0            0.49%\nStatic Priority Flag                4.0 ep                  0           86.00%\n------------------------------------------------------------------------------\n",
-  "version": "0.2.0"
+  "runs_wall_ms": [
+    598.1498670000747,
+    1813.4594939999715,
+    1201.9314980000217,
+    679.007361999993,
+    1302.737413000159
+  ],
+  "stdout": "deror 20-Agent Swarm Contention Benchmark (200 epochs, 4 locks + 2 reviewer slots)\nRuntime: 27.47 ms\nWall time: 275.68 ms (incl. baselines & data generation)\n------------------------------------------------------------------------------\nAllocator                  p99 Urgent Wait   Deadlocks Netted  Starvation Rate\n------------------------------------------------------------------------------\nderor (Karma + GS)                  1.0 ep                 60            6.12%\nFIFO Queue                         10.0 ep                  0            0.49%\nStatic Priority Flag                4.0 ep                  0           86.00%\n------------------------------------------------------------------------------\n\nAdvance-lock reservation leg (0.4.0)\nConflicting bookings refused: 3 of 3; double-booked epochs: 0 of 10\nPlanner held lock_0 through its window: 3 of 3 epochs (bid 10 vs 90/80); adjacent holder: 2 of 2 epochs\n",
+  "version": "0.4.0"
 }
