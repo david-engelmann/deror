@@ -6,15 +6,74 @@
 
 **Non-monetary Karma clearinghouse, constrained Gale-Shapley matching, multilateral deadlock netting, and Jubilee resets for multi-agent swarms.**
 
-[![Crates.io](https://img.shields.io/crates/v/deror.svg?style=flat-square&logo=rust)](https://crates.io/crates/deror)
-[![PyPI](https://img.shields.io/pypi/v/deror.svg?style=flat-square&logo=python&logoColor=white)](https://pypi.org/project/deror/)
-[![Python 3.9+](https://img.shields.io/badge/python-3.9%2B%20(abi3)-3776AB?style=flat-square&logo=python&logoColor=white)](https://pypi.org/project/deror/)
+[![Python 3.9+](https://img.shields.io/badge/python-3.9%2B%20(abi3)-3776AB?style=flat-square&logo=python&logoColor=white)](./crates/deror-py/pyproject.toml)
 [![unsafe forbidden](https://img.shields.io/badge/unsafe-forbidden-10B981?style=flat-square&logo=rust)](./crates/deror/src/lib.rs)
 [![License: MIT](https://img.shields.io/badge/license-MIT-F43F5E?style=flat-square)](./LICENSE)
 
 [**Quickstart**](#quickstart) · [**Money Shot & Benchmarks**](#benchmark-20-agent-swarm-contention-over-200-epochs) · [**Mathematical Spec**](#mathematical-specification) · [**API Reference**](#api-reference) · [**Agent Economics Suite**](#the-agent-economics-suite)
 
 </div>
+
+---
+
+`deror` gives each agent a Karma balance that cannot be transferred and shrinks a little every epoch, assigns contended resources by agent-proposing deferred acceptance on Karma bids and debits each winner the highest bid its resource turned away, turns wait-for cycles among blocked agents into swap plans that release them, and periodically resets or haircuts large balances.
+
+## Run It
+
+From a fresh clone, with a stable Rust toolchain:
+
+```sh
+git clone https://github.com/david-engelmann/deror
+cd deror
+cargo run -q -p deror --example quickstart
+```
+
+Output:
+
+```text
+Assignments={"bg_01": "lock_0", "urg_01": "rev_0"} | ClearingPrices={"lock_0": 18.0, "rev_0": 25.0} | Unmatched=["bg_02"]
+Netted 3 agents across 1 cycle(s): [[SwapStep { agent_id: "bg_01", release_resource: "lock_1", acquire_resource: "lock_2" }, SwapStep { agent_id: "bg_02", release_resource: "lock_2", acquire_resource: "lock_0" }, SwapStep { agent_id: "urg_01", release_resource: "lock_0", acquire_resource: "lock_1" }]]
+Jubilee erased 7.50 Karma
+```
+
+The example is [`crates/deror/examples/quickstart.rs`](./crates/deror/examples/quickstart.rs). It registers three agents with 100 Karma each, matches them to one reviewer slot and one lock by deferred acceptance, nets a three-agent deadlock cycle, advances one epoch of demurrage and applies a progressive haircut above 80 Karma. The same flow through the Python bindings is [`examples/quickstart.py`](./examples/quickstart.py).
+
+## Scope
+
+| In scope | Entry point |
+| :--- | :--- |
+| Karma ledger with no transfer between agents, per-epoch demurrage and capped yield credits | `Clearinghouse::new`, `register_agent`, `credit_yield`, `advance_epoch` |
+| Optional rebate of collected debits to the registered agents that won nothing | `Clearinghouse::with_rebate` (Python `rebate_debits=True`) |
+| Single-unit matching on ranked preferences and one Karma bid, each winner debited the highest bid its resource rejected | `match_resources` |
+| Unit-demand matching on per-resource valuations, maximum-welfare assignment with VCG debits | `match_walrasian` |
+| All-or-nothing bundle requests ranked by bid over the square root of bundle size, each winner debited its critical bid | `match_bundles` |
+| Wait-for cycle netting for agents holding one resource or several | `net_deadlocks`, `net_multi_deadlocks` |
+| Jubilee reset to the starting balance, or a haircut on the part of each balance above a cap | `proclaim_jubilee` |
+| Booking a resource for one agent over a window of epochs, with overlapping bookings refused | `reserve_lock`, `cancel_lock`, `lock_at` |
+| Ledger snapshots as bytes | `to_bytes`, `from_bytes` (Python pickling) |
+| Python bindings for the same API | `crates/deror-py` |
+
+| Out of scope | Notes |
+| :--- | :--- |
+| Acquiring or releasing real locks, or carrying out a swap plan | The crate returns assignments, debits and swap steps, and the caller applies them |
+| Moving Karma from one agent to another | There is no transfer call, by design (see [CONTRIBUTING.md](./CONTRIBUTING.md)) |
+| Exhaustive cycle search on very large wait-for graphs | Cycle enumeration stops at 2,000 cycles per strongly connected component and cycle packing at 15,000 search steps, and the best plan found so far is returned |
+| Money, networking and persistence | The crate is a pure library with `serde` and `thiserror` as its only dependencies |
+
+## Related Repos
+
+- [`vickrey`](https://github.com/david-engelmann/vickrey) picks contractors through score auctions and VCG procurement and sizes audit escrows.
+- [`harsanyi`](https://github.com/david-engelmann/harsanyi) assigns credit to agents in a pipeline and prunes the ones that cost more than they add.
+- [`chow`](https://github.com/david-engelmann/chow) routes work through inspection tiers and spot audits.
+- [`pigou`](https://github.com/david-engelmann/pigou) prices congestion and admission for shared resources.
+
+## Docs
+
+- [docs/README.md](./docs/README.md) is the docs index.
+- [docs/api.md](./docs/api.md) covers each public type and method, its inputs and its result fields.
+- [CHANGELOG.md](./CHANGELOG.md) lists changes by release.
+- [CONTRIBUTING.md](./CONTRIBUTING.md) lists the local checks.
+- [SECURITY.md](./SECURITY.md) covers reporting a vulnerability.
 
 ---
 
@@ -34,24 +93,37 @@ Named after *deror* (דְּרוֹר — the classical *Jubilee* release from run
 
 ## Live Terminal Session
 
-![deror live terminal session](./assets/demo.svg)
+![deror benchmark terminal capture](./assets/demo.svg)
+
+This image is the benchmark's real output. [`docs/demo/capture.py`](./docs/demo/capture.py) runs the command and draws what it prints, so the image can be refreshed after a change. With the virtual environment from the Python install below active, run
+
+```sh
+python docs/demo/capture.py --out assets/demo.svg --title "deror swarm contention benchmark" --shown-command "python benchmarks/bench_swarm_contention.py" -- python benchmarks/bench_swarm_contention.py
+```
 
 ---
 
 ## Installation
 
-### Python (`PyPI` — prebuilt `abi3` wheels)
+The `deror` crate and Python package are not published to crates.io or PyPI yet, so install from the GitHub repository.
+
+### Rust (from git)
 
 ```bash
-pip install deror
-# or with uv:
-uv add deror
+cargo add deror --git https://github.com/david-engelmann/deror
 ```
 
-### Rust (`crates.io` — zero Python dependencies)
+### Python (build from source)
+
+The bindings build with [maturin](https://www.maturin.rs/) inside a virtual environment.
 
 ```bash
-cargo add deror
+git clone https://github.com/david-engelmann/deror
+cd deror
+python -m venv .venv
+source .venv/bin/activate
+pip install maturin
+maturin develop --release --manifest-path crates/deror-py/Cargo.toml
 ```
 
 ---
@@ -88,6 +160,13 @@ print(plan.cycles)  # [[('bg_01', 'lock_1', 'lock_2'), ('bg_02', 'lock_2', 'lock
 # 3. Epoch demurrage & periodic Jubilee reset
 ch.advance_epoch()
 report = ch.proclaim_jubilee(mode="progressive_haircut", cap=150.0, haircut_rate=0.5)
+```
+
+Output:
+
+```text
+{'bg_01': 'lock_0', 'urg_01': 'rev_0'} {'lock_0': 18.0, 'rev_0': 25.0} {'bg_01': 18.0, 'urg_01': 25.0}
+[[('bg_01', 'lock_1', 'lock_2'), ('bg_02', 'lock_2', 'lock_0'), ('urg_01', 'lock_0', 'lock_1')]]
 ```
 
 ### Rust
@@ -196,24 +275,24 @@ Planner held lock_0 through its window: 3 of 3 epochs (bid 10 vs 90/80); adjacen
 
 ## The Agent Economics Suite
 
-`deror` is part of an eleven-library pure-Rust + Python microeconomic stack for reliable multi-agent systems:
+Each library implements one mechanism for one decision an autonomous agent system makes repeatedly.
 
-| Library | Mechanism | Production Problem Solved |
-| :--- | :--- | :--- |
-| [**`chow`**](https://github.com/david-engelmann/chow) | Costly State Verification & Bellman Cascades | Routes noisy inspection tiers & Stackelberg spot audits (`-75.0%` cost vs. static cutoff). |
-| [**`wald`**](https://github.com/david-engelmann/wald) | Anytime-Valid Betting E-Processes & A/B | Sequential evals, drift detectors & `e-BH` FDR (`-63.6%` samples, valid $\alpha \le 5\%$). |
-| [**`brierbook`**](https://github.com/david-engelmann/brierbook) | Cholesky Correlation LMSR & Truth Serum | Discounts correlated LLM judge clones + small-$N$ RBTS (`82.2%` vs. `63.0%` majority vote). |
-| [**`kantor`**](https://github.com/david-engelmann/kantor) | Picard Min-Cut & Shadow-Price Context Compiler | Exact DAG ancestor closures with KV-cache & spam pricing (`100.3%` util @ `19.0%` cost). |
-| **`deror`** *(this repo)* | Karma Clearinghouse, Bundles & Cycle Netting | Non-monetary Gale-Shapley / Walrasian locks & deadlock swaps (`1.0 ep` p99, `0` lockouts). |
-| [**`pigou`**](https://github.com/david-engelmann/pigou) | EIP-1559 Congestion Tolls & Naor Admission | Multi-resource token base-fees & queue tolls (`0` HTTP 429 storms, live `kantor` $\lambda_t$). |
-| [**`weitzman`**](https://github.com/david-engelmann/weitzman) | Pandora's Box Optimal Sequential Search | Exact reservation-price Best-of-$N$ & DAG probing (`>55%` compute saved vs. fixed Best-of-$N$). |
-| [**`harsanyi`**](https://github.com/david-engelmann/harsanyi) | Counterfactual DAG Shapley & Agent Pruning | Order-ideal Harsanyi attribution, synergy matrices & deadweight subagent pruning. |
-| [**`vickrey`**](https://github.com/david-engelmann/vickrey) | Second-Score Auctions, VCG & Escrows | Multi-attribute subagent procurement & Holmström–Laffont anti-shirking bonds. |
-| [**`kamenica`**](https://github.com/david-engelmann/kamenica) | Rational Inattention & Persuasion Auditing | Blahut–Arimoto telemetry compression & selective-disclosure sycophancy detection. |
-| [**`walras`**](https://github.com/david-engelmann/walras) | Fisher DRF & Arrow–Debreu General Equilibrium | Multi-resource Eisenberg–Gale / Leontief DRF shadow prices & 11-crate full-stack clearing. |
+| Library | Mechanism |
+| :--- | :--- |
+| [`chow`](https://github.com/david-engelmann/chow) | Costly state verification, Bellman cascades, and spot-audit scheduling |
+| [`wald`](https://github.com/david-engelmann/wald) | Anytime-valid betting e-processes, confidence sequences, and drift detectors |
+| [`brierbook`](https://github.com/david-engelmann/brierbook) | Correlation-discounted judge markets, calibration reports, and Bayesian Truth Serum |
+| [`kantor`](https://github.com/david-engelmann/kantor) | Shadow-priced, dependency-closed context compilation and submodular overlap discounting |
+| **`deror`** *(this repo)* | Non-monetary karma clearinghouse, matching, advance locks, and deadlock netting |
+| [`pigou`](https://github.com/david-engelmann/pigou) | Multi-resource congestion tolls, per-tenant budget caps, and queue admission pricing |
+| [`weitzman`](https://github.com/david-engelmann/weitzman) | Pandora's Box reservation prices, conjugate prior updates, and sequential search |
+| [`harsanyi`](https://github.com/david-engelmann/harsanyi) | Counterfactual DAG Shapley credit attribution, Owen sampling, and step pruning |
+| [`vickrey`](https://github.com/david-engelmann/vickrey) | Second-score procurement auctions, optimal reserve scores, VCG, and escrows |
+| [`kamenica`](https://github.com/david-engelmann/kamenica) | Rational-inattention channel frontier compression and persuasion auditing |
+| [`walras`](https://github.com/david-engelmann/walras) | Fisher, CES, and Arrow-Debreu general equilibrium clearing with KKT certificates |
+| [`scalepan`](https://github.com/david-engelmann/scalepan) | Pre-registered benchmarks comparing each mechanism against strong baselines |
 
 ---
-
 ## License
 
 MIT License — Copyright (c) 2026 David Engelmann. See [LICENSE](./LICENSE).

@@ -16,7 +16,7 @@ fn to_py_err(err: DerorError) -> PyErr {
     PyValueError::new_err(err.to_string())
 }
 
-#[pyclass(name = "ResourceRequest", module = "deror", frozen)]
+#[pyclass(name = "ResourceRequest", module = "deror", frozen, from_py_object)]
 #[derive(Debug, Clone)]
 pub struct PyResourceRequest {
     pub(crate) inner: CoreResourceRequest,
@@ -53,7 +53,7 @@ impl PyResourceRequest {
     }
 }
 
-#[pyclass(name = "BundleRequest", module = "deror", frozen)]
+#[pyclass(name = "BundleRequest", module = "deror", frozen, from_py_object)]
 #[derive(Debug, Clone)]
 pub struct PyBundleRequest {
     pub(crate) inner: CoreBundleRequest,
@@ -90,7 +90,7 @@ impl PyBundleRequest {
     }
 }
 
-#[pyclass(name = "ValuationRequest", module = "deror", frozen)]
+#[pyclass(name = "ValuationRequest", module = "deror", frozen, from_py_object)]
 #[derive(Debug, Clone)]
 pub struct PyValuationRequest {
     pub(crate) inner: CoreValuationRequest,
@@ -126,7 +126,7 @@ fn extract_request(obj: &Bound<'_, PyAny>) -> PyResult<CoreResourceRequest> {
     if let Ok(req) = obj.extract::<PyResourceRequest>() {
         return Ok(req.inner);
     }
-    if let Ok(dict) = obj.downcast::<PyDict>() {
+    if let Ok(dict) = obj.cast::<PyDict>() {
         let agent_id: String = dict
             .get_item("agent_id")?
             .ok_or_else(|| PyValueError::new_err("request dict missing 'agent_id'"))?
@@ -159,7 +159,7 @@ fn extract_caps(capacities: BTreeMap<String, isize>) -> PyResult<BTreeMap<String
     Ok(core_caps)
 }
 
-#[pyclass(name = "MatchResult", module = "deror", frozen)]
+#[pyclass(name = "MatchResult", module = "deror", frozen, from_py_object)]
 #[derive(Debug, Clone)]
 pub struct PyMatchResult {
     inner: CoreMatchResult,
@@ -197,7 +197,7 @@ impl PyMatchResult {
     }
 }
 
-#[pyclass(name = "BundleMatchResult", module = "deror", frozen)]
+#[pyclass(name = "BundleMatchResult", module = "deror", frozen, from_py_object)]
 #[derive(Debug, Clone)]
 pub struct PyBundleMatchResult {
     inner: CoreBundleMatchResult,
@@ -234,7 +234,7 @@ impl PyBundleMatchResult {
     }
 }
 
-#[pyclass(name = "NettingPlan", module = "deror", frozen)]
+#[pyclass(name = "NettingPlan", module = "deror", frozen, from_py_object)]
 #[derive(Debug, Clone)]
 pub struct PyNettingPlan {
     inner: CoreNettingPlan,
@@ -280,7 +280,7 @@ impl PyNettingPlan {
     }
 }
 
-#[pyclass(name = "JubileeReport", module = "deror", frozen)]
+#[pyclass(name = "JubileeReport", module = "deror", frozen, from_py_object)]
 #[derive(Debug, Clone)]
 pub struct PyJubileeReport {
     inner: CoreJubileeReport,
@@ -323,7 +323,7 @@ impl PyJubileeReport {
     }
 }
 
-#[pyclass(name = "LockReservation", module = "deror", frozen)]
+#[pyclass(name = "LockReservation", module = "deror", frozen, from_py_object)]
 #[derive(Debug, Clone)]
 pub struct PyLockReservation {
     inner: CoreLockReservation,
@@ -443,7 +443,7 @@ impl PyClearinghouse {
         let core_caps = extract_caps(capacities)?;
         let inner_ref = &mut self.inner;
         let inner = py
-            .allow_threads(|| inner_ref.match_resources(&core_reqs, &core_caps))
+            .detach(|| inner_ref.match_resources(&core_reqs, &core_caps))
             .map_err(to_py_err)?;
         Ok(PyMatchResult { inner })
     }
@@ -458,7 +458,7 @@ impl PyClearinghouse {
         let core_caps = extract_caps(capacities)?;
         let inner_ref = &mut self.inner;
         let inner = py
-            .allow_threads(|| inner_ref.match_walrasian(&core_reqs, &core_caps))
+            .detach(|| inner_ref.match_walrasian(&core_reqs, &core_caps))
             .map_err(to_py_err)?;
         Ok(PyMatchResult { inner })
     }
@@ -473,7 +473,7 @@ impl PyClearinghouse {
         let core_caps = extract_caps(capacities)?;
         let inner_ref = &mut self.inner;
         let inner = py
-            .allow_threads(|| inner_ref.match_bundles(&core_reqs, &core_caps))
+            .detach(|| inner_ref.match_bundles(&core_reqs, &core_caps))
             .map_err(to_py_err)?;
         Ok(PyBundleMatchResult { inner })
     }
@@ -486,7 +486,7 @@ impl PyClearinghouse {
     ) -> PyResult<PyNettingPlan> {
         let inner_ref = &self.inner;
         let inner = py
-            .allow_threads(|| inner_ref.net_deadlocks(&holdings, &wants))
+            .detach(|| inner_ref.net_deadlocks(&holdings, &wants))
             .map_err(to_py_err)?;
         Ok(PyNettingPlan { inner })
     }
@@ -499,7 +499,7 @@ impl PyClearinghouse {
     ) -> PyResult<PyNettingPlan> {
         let inner_ref = &self.inner;
         let inner = py
-            .allow_threads(|| inner_ref.net_multi_deadlocks(&holdings, &wants))
+            .detach(|| inner_ref.net_multi_deadlocks(&holdings, &wants))
             .map_err(to_py_err)?;
         Ok(PyNettingPlan { inner })
     }
@@ -586,7 +586,7 @@ impl PyClearinghouse {
         Ok(Self { inner })
     }
 
-    fn __reduce__<'py>(&self, py: Python<'py>) -> PyResult<(PyObject, (Bound<'py, PyBytes>,))> {
+    fn __reduce__<'py>(&self, py: Python<'py>) -> PyResult<(Py<PyAny>, (Bound<'py, PyBytes>,))> {
         let cls = py.get_type::<Self>();
         let from_bytes = cls.getattr("from_bytes")?.unbind();
         Ok((from_bytes, (self.to_bytes(py),)))
