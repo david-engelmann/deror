@@ -50,53 +50,79 @@ const SNAP_DEROR: &[u8; 4] = b"DR02";
 /// Errors returned by `deror` clearinghouse operations.
 #[derive(Debug, Clone, PartialEq, Error)]
 pub enum DerorError {
+    /// `initial_karma` is NaN, infinite or negative. Holds the value.
     #[error("invalid initial_karma: {0} (must be finite and >= 0)")]
     InvalidInitialKarma(f64),
+    /// `demurrage_rate` is outside `[0, 1)` or not finite. Holds the value.
     #[error("invalid demurrage_rate: {0} (must be finite and in [0, 1))")]
     InvalidDemurrageRate(f64),
+    /// `max_karma` is not positive or is below `initial_karma`.
     #[error("invalid max_karma: {max} for initial_karma {initial} (must satisfy max > 0 and initial <= max)")]
     InvalidMaxKarma { max: f64, initial: f64 },
+    /// An agent id is empty or only whitespace.
     #[error("agent_id must be non-empty")]
     EmptyAgentId,
+    /// A resource id is empty or only whitespace.
     #[error("resource_id must be non-empty")]
     EmptyResourceId,
+    /// This agent's bundle request names no resources.
     #[error("bundle must request at least one resource for agent '{0}'")]
     EmptyBundle(String),
+    /// This agent is already registered.
     #[error("duplicate agent registration: '{0}'")]
     DuplicateAgent(String),
+    /// This agent is not registered.
     #[error("unknown agent: '{0}'")]
     UnknownAgent(String),
+    /// This agent submitted more than one request in a single matching call.
     #[error("duplicate request submitted by agent '{0}'")]
     DuplicateAgentRequest(String),
+    /// Agent `agent` requested resource `resource`, which has no capacity entry.
     #[error("unknown resource '{resource}' requested by agent '{agent}'")]
     UnknownResource { agent: String, resource: String },
+    /// Agent `agent` listed resource `resource` more than once.
     #[error("duplicate resource '{resource}' in preferences/bundle of agent '{agent}'")]
     DuplicatePreference { agent: String, resource: String },
+    /// A yield credit is NaN, infinite or negative. Holds the value.
     #[error("invalid yield credit amount: {0} (must be finite and >= 0)")]
     InvalidYieldAmount(f64),
+    /// A bid or valuation is negative or not finite, or a bid exceeds the agent's balance.
     #[error("invalid bid {bid} for agent '{agent}' with balance {balance} (must satisfy 0 <= bid <= balance)")]
     InvalidBid {
+        /// The agent that bid.
         agent: String,
+        /// The bid or valuation given.
         bid: f64,
+        /// The agent's balance, or NaN when the check ran while building the request, before any balance was known.
         balance: f64,
     },
+    /// The jubilee mode string is not `reset_to_baseline` or `progressive_haircut`. Holds the string.
     #[error("invalid jubilee mode: '{0}' (expected 'reset_to_baseline' or 'progressive_haircut')")]
     InvalidJubileeMode(String),
+    /// The jubilee `cap` or `haircut_rate` is missing or out of range. Holds the reason.
     #[error("invalid jubilee parameters: {0}")]
     InvalidJubileeParams(&'static str),
+    /// A lock window ends before it starts or starts in the past. Holds the reason.
     #[error("invalid lock window: {0}")]
     InvalidLockWindow(&'static str),
+    /// A new lock on `resource` would overlap the lock that `holder` holds for `start_epoch..=end_epoch`.
     #[error(
         "lock conflict on resource '{resource}': already locked by '{holder}' for epochs {start_epoch}..={end_epoch}"
     )]
     LockConflict {
+        /// The resource being booked.
         resource: String,
+        /// The agent holding the existing lock.
         holder: String,
+        /// First epoch of the existing lock.
         start_epoch: u64,
+        /// Last epoch of the existing lock.
         end_epoch: u64,
     },
+    /// No lock reservation has this id. Holds the id.
     #[error("unknown lock reservation: {0}")]
     UnknownLock(u64),
+    /// A binary snapshot passed to `from_bytes` could not be decoded or is inconsistent. Holds the reason.
     #[error("invalid or corrupted binary snapshot: {0}")]
     InvalidSnapshot(&'static str),
 }
@@ -105,11 +131,14 @@ pub enum DerorError {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum JubileeMode {
+    /// Set every balance back to `initial_karma`.
     ResetToBaseline,
+    /// Keep each balance up to `cap` and cut the part above it by `haircut_rate`.
     ProgressiveHaircut,
 }
 
 impl JubileeMode {
+    /// The mode's name as used in Python, `reset_to_baseline` or `progressive_haircut`.
     #[must_use]
     pub const fn as_str(self) -> &'static str {
         match self {
@@ -134,12 +163,16 @@ impl FromStr for JubileeMode {
 /// Agent single-unit resource request submitted to [`Clearinghouse::match_resources`].
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ResourceRequest {
+    /// The requesting agent.
     pub agent_id: String,
+    /// Resources the agent will accept, most preferred first, without repeats.
     pub preferences: Vec<String>,
+    /// Karma the agent bids, finite and `>= 0`. At matching it must not exceed the agent's balance.
     pub bid: f64,
 }
 
 impl ResourceRequest {
+    /// Construct and validate a [`ResourceRequest`].
     pub fn new(
         agent_id: impl Into<String>,
         preferences: Vec<String>,
@@ -179,12 +212,16 @@ impl ResourceRequest {
 /// All-or-nothing complementary bundle request submitted to [`Clearinghouse::match_bundles`].
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct BundleRequest {
+    /// The requesting agent.
     pub agent_id: String,
+    /// Resources the agent needs together, without repeats. It gets all of them or none.
     pub resources: Vec<String>,
+    /// Karma the agent bids for the whole bundle, finite and `>= 0`.
     pub bid: f64,
 }
 
 impl BundleRequest {
+    /// Construct and validate a [`BundleRequest`].
     pub fn new(
         agent_id: impl Into<String>,
         resources: Vec<String>,
@@ -227,11 +264,14 @@ impl BundleRequest {
 /// Per-resource valuation vector submitted to [`Clearinghouse::match_walrasian`].
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ValuationRequest {
+    /// The requesting agent.
     pub agent_id: String,
+    /// The agent's value for each resource it would accept, each finite and `>= 0`.
     pub valuations: BTreeMap<String, f64>,
 }
 
 impl ValuationRequest {
+    /// Construct and validate a [`ValuationRequest`].
     pub fn new(
         agent_id: impl Into<String>,
         valuations: BTreeMap<String, f64>,
@@ -262,26 +302,37 @@ impl ValuationRequest {
 /// Result of single-unit matching ([`Clearinghouse::match_resources`] & [`Clearinghouse::match_walrasian`]).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct MatchResult {
+    /// Each matched agent mapped to the resource it received.
     pub assignments: BTreeMap<String, String>,
+    /// Agents that requested a resource and received none.
     pub unmatched_agents: Vec<String>,
+    /// Price per resource. For `match_resources` it is the highest bid the resource rejected, 0 if none. For `match_walrasian` it is the VCG price charged for it.
     pub clearing_prices: BTreeMap<String, f64>,
+    /// Karma debited from each matched agent.
     pub debits: BTreeMap<String, f64>,
 }
 
 /// Result of truthful Lehmann single-minded atomic bundle matching [`Clearinghouse::match_bundles`].
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct BundleMatchResult {
+    /// Each granted agent mapped to its resources, sorted.
     pub granted_bundles: BTreeMap<String, Vec<String>>,
+    /// Agents whose bundle was not granted.
     pub unmatched_agents: Vec<String>,
+    /// Karma debited from each granted agent, never more than its bid.
     pub debits: BTreeMap<String, f64>,
+    /// Units granted per resource.
     pub resource_utilization: BTreeMap<String, usize>,
 }
 
 /// One step `(agent, release_resource, acquire_resource)` in an atomic deadlock swap cycle.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SwapStep {
+    /// The agent taking this step.
     pub agent_id: String,
+    /// The resource it gives up.
     pub release_resource: String,
+    /// The resource it receives.
     pub acquire_resource: String,
 }
 
@@ -289,17 +340,24 @@ pub struct SwapStep {
 /// and [`Clearinghouse::net_multi_deadlocks`].
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct NettingPlan {
+    /// Vertex-disjoint swap cycles. In each, every agent releases what it holds and takes what it wants at once.
     pub cycles: Vec<Vec<SwapStep>>,
+    /// Number of agents across all cycles.
     pub agents_resolved: usize,
 }
 
 /// Telemetry report returned by [`Clearinghouse::proclaim_jubilee`].
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct JubileeReport {
+    /// The jubilee mode that ran.
     pub mode: JubileeMode,
+    /// Number of agents whose balance changed.
     pub agents_affected: usize,
+    /// Sum of all balances before the jubilee.
     pub total_karma_before: f64,
+    /// Sum of all balances after the jubilee.
     pub total_karma_after: f64,
+    /// `total_karma_before` minus `total_karma_after`, negative when a reset raises balances.
     pub karma_erased: f64,
 }
 
@@ -313,10 +371,15 @@ pub struct JubileeReport {
 /// current epoch, the matchers grant that resource only to its holder.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct LockReservation {
+    /// Id assigned at booking, used by `cancel_lock`.
     pub id: u64,
+    /// The agent holding the lock.
     pub agent_id: String,
+    /// The locked resource.
     pub resource_id: String,
+    /// First epoch the lock covers.
     pub start_epoch: u64,
+    /// Last epoch the lock covers, inclusive.
     pub end_epoch: u64,
 }
 
@@ -433,7 +496,7 @@ impl Clearinghouse {
     }
 
     /// Construct a [`Clearinghouse`], optionally enabling closed-loop Elokda Karma rebates
-    /// (`rebate_debits = true` redistributes clearing debits pro-rata to non-winning registered agents).
+    /// (`rebate_debits = true` splits each call's clearing debits equally among the registered agents that won nothing, capped at `max_karma`).
     pub fn with_rebate(
         initial_karma: f64,
         demurrage_rate: f64,
@@ -464,26 +527,31 @@ impl Clearinghouse {
         })
     }
 
+    /// Karma each agent starts with and returns to on a `reset_to_baseline` jubilee.
     #[must_use]
     pub const fn initial_karma(&self) -> f64 {
         self.initial_karma
     }
 
+    /// Fraction of every balance removed by each `advance_epoch`.
     #[must_use]
     pub const fn demurrage_rate(&self) -> f64 {
         self.demurrage_rate
     }
 
+    /// Upper limit on any balance.
     #[must_use]
     pub const fn max_karma(&self) -> f64 {
         self.max_karma
     }
 
+    /// Whether karma collected by a matching call is split equally among the registered agents that won nothing in it.
     #[must_use]
     pub const fn rebate_debits(&self) -> bool {
         self.rebate_debits
     }
 
+    /// The current epoch, starting at 0 and advanced by `advance_epoch`.
     #[must_use]
     pub const fn epoch(&self) -> u64 {
         self.epoch

@@ -306,7 +306,7 @@ Planner held lock_0 through its window: 3 of 3 epochs (bid 10 vs 90/80); adjacen
 ```
 
 <!-- bench-provenance:start -->
-> **Library time:** median **62.55 ms** (IQR 27.47–111.08 ms) over 5 runs · median wall 1201.93 ms · AMD EPYC 9D25 (Muse VM, shared) · rustc 1.91.1 · Python 3.12.3 · measured at parent 731cd4f · [raw results](./benchmarks/results/latest.json)
+> **Library time:** median **62.55 ms** (IQR 27.47 to 111.08 ms) over 5 runs · median wall 1201.93 ms · AMD EPYC 9D25 (shared VM) · rustc 1.91.1 · Python 3.12.3 · measured at parent 731cd4f · [raw results](./benchmarks/results/latest.json)
 <!-- bench-provenance:end -->
 
 ---
