@@ -5,6 +5,8 @@ This folder documents the `deror` crate and its Python bindings. Every page name
 | Page | What it covers |
 | :--- | :--- |
 | [api.md](./api.md) | Each public type and method, its inputs, its result fields and the errors it returns |
+| [how-it-works.md](./how-it-works.md) | The quickstart worked by hand, covering deferred acceptance, threshold debits, deadlock netting, demurrage and a jubilee, with a block that prints each result |
+| [../examples/README.md](../examples/README.md) | An index of the examples |
 | [../README.md](../README.md) | What the crate does, a run from a clone with its real output, and the scope table |
 | [../crates/deror/examples/quickstart.rs](../crates/deror/examples/quickstart.rs) | The Rust example shown in the README |
 | [../examples/quickstart.py](../examples/quickstart.py) | The same flow through the Python bindings |

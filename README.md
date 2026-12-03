@@ -71,6 +71,8 @@ The example is [`crates/deror/examples/quickstart.rs`](./crates/deror/examples/q
 
 - [docs/README.md](./docs/README.md) is the docs index.
 - [docs/api.md](./docs/api.md) covers each public type and method, its inputs and its result fields.
+- [docs/how-it-works.md](./docs/how-it-works.md) works the quickstart match, debits, netting and karma changes by hand.
+- [examples/README.md](./examples/README.md) lists the examples and what each one shows.
 - [CHANGELOG.md](./CHANGELOG.md) lists changes by release.
 - [CONTRIBUTING.md](./CONTRIBUTING.md) lists the local checks.
 - [SECURITY.md](./SECURITY.md) covers reporting a vulnerability.
