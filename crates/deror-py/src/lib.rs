@@ -1,3 +1,6 @@
+#![warn(missing_docs)]
+//! Python bindings for the `deror` non-monetary Karma clearinghouse, bundle matcher, and cycle netter.
+
 use std::collections::BTreeMap;
 use std::str::FromStr;
 
@@ -16,6 +19,7 @@ fn to_py_err(err: DerorError) -> PyErr {
     PyValueError::new_err(err.to_string())
 }
 
+/// Ordered preference list and Karma bid for single-slot deferred-acceptance matching.
 #[pyclass(name = "ResourceRequest", module = "deror", frozen, from_py_object)]
 #[derive(Debug, Clone)]
 pub struct PyResourceRequest {
@@ -53,6 +57,7 @@ impl PyResourceRequest {
     }
 }
 
+/// All-or-nothing multi-resource bundle bid for `Clearinghouse.match_bundles`.
 #[pyclass(name = "BundleRequest", module = "deror", frozen, from_py_object)]
 #[derive(Debug, Clone)]
 pub struct PyBundleRequest {
@@ -90,6 +95,7 @@ impl PyBundleRequest {
     }
 }
 
+/// Per-resource Karma valuations for `Clearinghouse.match_walrasian`.
 #[pyclass(name = "ValuationRequest", module = "deror", frozen, from_py_object)]
 #[derive(Debug, Clone)]
 pub struct PyValuationRequest {
@@ -159,6 +165,7 @@ fn extract_caps(capacities: BTreeMap<String, isize>) -> PyResult<BTreeMap<String
     Ok(core_caps)
 }
 
+/// Assignments, clearing prices, debits, and post-match balances for single-slot matching.
 #[pyclass(name = "MatchResult", module = "deror", frozen, from_py_object)]
 #[derive(Debug, Clone)]
 pub struct PyMatchResult {
@@ -197,6 +204,7 @@ impl PyMatchResult {
     }
 }
 
+/// Winning bundles, resource shadow prices, debits, and balances for bundle matching.
 #[pyclass(name = "BundleMatchResult", module = "deror", frozen, from_py_object)]
 #[derive(Debug, Clone)]
 pub struct PyBundleMatchResult {
@@ -234,6 +242,7 @@ impl PyBundleMatchResult {
     }
 }
 
+/// Disjoint wait-for cycles resolved without Karma movement by `net_deadlocks` or `net_multi_deadlocks`.
 #[pyclass(name = "NettingPlan", module = "deror", frozen, from_py_object)]
 #[derive(Debug, Clone)]
 pub struct PyNettingPlan {
@@ -280,6 +289,7 @@ impl PyNettingPlan {
     }
 }
 
+/// Karma erased and post-jubilee balances returned by `Clearinghouse.proclaim_jubilee`.
 #[pyclass(name = "JubileeReport", module = "deror", frozen, from_py_object)]
 #[derive(Debug, Clone)]
 pub struct PyJubileeReport {
@@ -323,6 +333,7 @@ impl PyJubileeReport {
     }
 }
 
+/// Advance epoch-window reservation created by `Clearinghouse.reserve_lock`.
 #[pyclass(name = "LockReservation", module = "deror", frozen, from_py_object)]
 #[derive(Debug, Clone)]
 pub struct PyLockReservation {
@@ -372,6 +383,7 @@ impl PyLockReservation {
     }
 }
 
+/// Stateful non-monetary Karma ledger, matcher, advance-lock scheduler, and deadlock netter.
 #[pyclass(name = "Clearinghouse", module = "deror")]
 pub struct PyClearinghouse {
     inner: CoreClearinghouse,

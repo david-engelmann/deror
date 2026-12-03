@@ -1,4 +1,5 @@
 #![forbid(unsafe_code)]
+#![warn(missing_docs)]
 //! Non-monetary Karma clearinghouse, constrained Gale-Shapley matcher, Walrasian/VCG
 //! multi-valuation auction, truthful Lehmann atomic bundle allocator, multi-lock cycle
 //! deadlock netter, and Jubilee reset engine.
@@ -58,7 +59,12 @@ pub enum DerorError {
     InvalidDemurrageRate(f64),
     /// `max_karma` is not positive or is below `initial_karma`.
     #[error("invalid max_karma: {max} for initial_karma {initial} (must satisfy max > 0 and initial <= max)")]
-    InvalidMaxKarma { max: f64, initial: f64 },
+    InvalidMaxKarma {
+        /// Maximum karma cap given.
+        max: f64,
+        /// Initial karma balance given.
+        initial: f64,
+    },
     /// An agent id is empty or only whitespace.
     #[error("agent_id must be non-empty")]
     EmptyAgentId,
@@ -79,10 +85,20 @@ pub enum DerorError {
     DuplicateAgentRequest(String),
     /// Agent `agent` requested resource `resource`, which has no capacity entry.
     #[error("unknown resource '{resource}' requested by agent '{agent}'")]
-    UnknownResource { agent: String, resource: String },
+    UnknownResource {
+        /// Requesting agent id.
+        agent: String,
+        /// Unknown resource id.
+        resource: String,
+    },
     /// Agent `agent` listed resource `resource` more than once.
     #[error("duplicate resource '{resource}' in preferences/bundle of agent '{agent}'")]
-    DuplicatePreference { agent: String, resource: String },
+    DuplicatePreference {
+        /// Requesting agent id.
+        agent: String,
+        /// Repeated resource id.
+        resource: String,
+    },
     /// A yield credit is NaN, infinite or negative. Holds the value.
     #[error("invalid yield credit amount: {0} (must be finite and >= 0)")]
     InvalidYieldAmount(f64),
