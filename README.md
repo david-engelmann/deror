@@ -71,6 +71,8 @@ The example is [`crates/deror/examples/quickstart.rs`](./crates/deror/examples/q
 
 - [docs/README.md](./docs/README.md) is the docs index.
 - [docs/api.md](./docs/api.md) covers each public type and method, its inputs and its result fields.
+- [docs/how-it-works.md](./docs/how-it-works.md) works the quickstart match, debits, netting and karma changes by hand.
+- [examples/README.md](./examples/README.md) lists the examples and what each one shows.
 - [CHANGELOG.md](./CHANGELOG.md) lists changes by release.
 - [CONTRIBUTING.md](./CONTRIBUTING.md) lists the local checks.
 - [SECURITY.md](./SECURITY.md) covers reporting a vulnerability.
@@ -193,6 +195,24 @@ fn main() -> Result<(), deror::DerorError> {
 }
 ```
 
+### More Matchers
+
+[`examples/walrasian_and_bundles.py`](./examples/walrasian_and_bundles.py) clears two GPUs with `match_walrasian` at VCG prices, grants an all-or-nothing lock bundle with `match_bundles`, nets a deadlock where one agent holds two locks with `net_multi_deadlocks`, and caps a yield credit with `credit_yield`. With the virtual environment from the Python install above active, run
+
+```sh
+python examples/walrasian_and_bundles.py
+```
+
+Output:
+
+```text
+walrasian: {'a': 'gpu_1', 'b': 'gpu_0'} prices {'gpu_0': 33.0, 'gpu_1': 25.0} unmatched ['c']
+bundles: {'a': ['lock_0', 'lock_1'], 'c': ['lock_2']} debits {'a': 28.28, 'c': 0.0} unmatched ['b']
+multi-lock netting: 1 cycle, 3 agents resolved, [[('a', 'lock_3', 'lock_1'), ('b', 'lock_1', 'lock_2'), ('c', 'lock_2', 'lock_3')]]
+{'a': 46.72, 'b': 67.0, 'c': 100.0}
+c after an 80.0 yield credit (cap 150.0): 150.00
+```
+
 ---
 
 ## Architecture & Clearinghouse Cycle
@@ -286,7 +306,7 @@ Planner held lock_0 through its window: 3 of 3 epochs (bid 10 vs 90/80); adjacen
 ```
 
 <!-- bench-provenance:start -->
-> **Library time:** median **62.55 ms** (IQR 27.47–111.08 ms) over 5 runs · median wall 1201.93 ms · AMD EPYC 9D25 (Muse VM, shared) · rustc 1.91.1 · Python 3.12.3 · measured at parent 731cd4f · [raw results](./benchmarks/results/latest.json)
+> **Library time:** median **62.55 ms** (IQR 27.47 to 111.08 ms) over 5 runs · median wall 1201.93 ms · AMD EPYC 9D25 (shared VM) · rustc 1.91.1 · Python 3.12.3 · measured at parent 731cd4f · [raw results](./benchmarks/results/latest.json)
 <!-- bench-provenance:end -->
 
 ---
