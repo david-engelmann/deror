@@ -1,6 +1,6 @@
 <div align="center">
 
-![deror — Karma Clearinghouse & Deadlock Cycle Netting](./assets/banner.jpg)
+![deror, karma clearinghouse and deadlock cycle netting](./assets/banner.jpg)
 
 # deror
 
@@ -79,13 +79,13 @@ The example is [`crates/deror/examples/quickstart.rs`](./crates/deror/examples/q
 
 ## Why `deror` Exists
 
-Multi-agent swarms constantly contend over unpriced internal bottlenecks — repository write locks, merge queues, sandbox GPUs, and human reviewer slots:
+Multi-agent swarms constantly contend over unpriced internal bottlenecks such as repository write locks, merge queues, sandbox GPUs, and human reviewer slots:
 - **Plain FIFO queues** bury genuine urgent incidents behind slow multi-epoch background jobs (`10.0`-epoch p99 wait).
 - **Boolean `urgent=True` flags** trigger an instant tragedy of the commons: noisy agents mark every task urgent, **starving `86.0%` of background jobs** while degrading urgent latency.
 - **Real-money internal markets** invite inter-agent bribery, ledger exploits, and runaway wealth concentration.
 - **Multi-lock upgrades** (`A` holds `lock_0` wanting `lock_1`, `B` holds `lock_1` wanting `lock_0`) freeze slots until coarse timeouts expire.
 
-Named after *deror* (דְּרוֹר — the classical *Jubilee* release from runaway debt/wealth concentration), `deror` clears internal swarm contention without transferable money via **demurrage-bearing Karma**, **threshold-clearing Gale-Shapley Deferred Acceptance**, **Tarjan + Johnson multilateral cycle netting**, and **periodic Jubilee haircuts**.
+Named after *deror* (דְּרוֹר, the classical *Jubilee* release from runaway debt/wealth concentration), `deror` clears internal swarm contention without transferable money via **demurrage-bearing Karma**, **threshold-clearing Gale-Shapley Deferred Acceptance**, **Tarjan + Johnson multilateral cycle netting**, and **periodic Jubilee haircuts**.
 
 ![deror 20-agent swarm contention money shot](./assets/money-shot.svg)
 
@@ -230,7 +230,7 @@ flowchart LR
 | `ResourceRequest` | `(agent_id, preferences, bid)` | Ranked resource request bounded by agent's current Karma. |
 | `Clearinghouse` | `(initial_karma=100.0, demurrage_rate=0.05, max_karma=500.0, rebate_debits=False)` | Non-monetary Karma ledger (with optional closed-loop Elokda rebates & `pickle` snapshots). |
 | `register_agent` / `karma_balance` / `credit_yield` | `(agent_id[, amount])` | Agent registration, balance query, and capped cooperative yield credit. |
-| `match_resources` / `match_walrasian` | `(requests, capacities) -> MatchResult` | Constrained Gale-Shapley DA (`ResourceRequest`) and truthful Kuhn–Munkres/VCG Walrasian auction (`ValuationRequest`). |
+| `match_resources` / `match_walrasian` | `(requests, capacities) -> MatchResult` | Constrained Gale-Shapley DA (`ResourceRequest`) and truthful Kuhn-Munkres/VCG Walrasian auction (`ValuationRequest`). |
 | `match_bundles` | `(requests, capacities) -> BundleMatchResult` | Truthful Lehmann $\sqrt{\|S\|}$ all-or-nothing complementary lock allocation (`BundleRequest`). |
 | `net_deadlocks` / `net_multi_deadlocks` | `(holdings, wants) -> NettingPlan` | Single- and multi-lock Tarjan SCC + Johnson vertex-disjoint atomic swap `cycles`. |
 | `advance_epoch` / `proclaim_jubilee` | `(mode="reset_to_baseline", cap=None, haircut_rate=0.5) -> JubileeReport` | Exponential demurrage step and Jubilee inequality reset. |
@@ -244,7 +244,25 @@ flowchart LR
 
 Any registered agent can book a resource ahead of time with `reserve_lock(agent_id, resource_id, start_epoch, end_epoch)`. The window is inclusive, must not start in the past, and must not overlap any existing lock on the same resource: an overlapping booking is refused with a `LockConflict` naming the current holder and its window, so the lock table is pairwise disjoint per resource at all times (zero double-booking, fuzz-verified as a randomized state machine against an independent overlap oracle). While a lock covers the current epoch, all three matchers run that resource's market over eligible bidders only: a locked-out bid neither takes the resource nor sets its price, in `match_resources`, in the VCG counterfactuals of `match_walrasian` (computed on the masked valuation matrix), and in the greedy grants of `match_bundles`. Locks cost no Karma, expire as `advance_epoch` passes their window, and persist through binary snapshots (pre-0.4.0 snapshots load with an empty lock table).
 
-The benchmark's reservation leg books `lock_0` for epochs 5–7 against rivals bidding 80–90 against its 10: all three conflicting bookings are refused, the planner holds the lock for all 3 epochs of its window, an adjacent booking holds the following 2, and no epoch double-books.
+The benchmark's reservation leg books `lock_0` for epochs 5 to 7 against rivals bidding 80 and 90 against its 10: all three conflicting bookings are refused, the planner holds the lock for all 3 epochs of its window, an adjacent booking holds the following 2, and no epoch double-books.
+
+[`examples/advance_locks.py`](./examples/advance_locks.py) books `lock_0` for one agent over epochs 1 and 2, shows a rival's overlapping booking refused, and runs `match_resources` across four epochs. With the virtual environment from the Python install above active, run
+
+```sh
+python examples/advance_locks.py
+```
+
+Output:
+
+```text
+booked lock 1: planner holds lock_0 for epochs 1 to 2
+rival booking refused: lock conflict on resource 'lock_0': already locked by 'planner' for epochs 1..=2
+epoch 0: lock holder none    winner {'rival': 'lock_0'} price {'lock_0': 10.0}
+epoch 1: lock holder planner winner {'planner': 'lock_0'} price {'lock_0': 0.0}
+epoch 2: lock holder planner winner {'planner': 'lock_0'} price {'lock_0': 0.0}
+epoch 3: lock holder none    winner {'rival': 'lock_0'} price {'lock_0': 10.0}
+locks left: 0
+```
 
 ---
 
@@ -295,4 +313,4 @@ Each library implements one mechanism for one decision an autonomous agent syste
 ---
 ## License
 
-MIT License — Copyright (c) 2026 David Engelmann. See [LICENSE](./LICENSE).
+MIT License. Copyright (c) 2026 David Engelmann. See [LICENSE](./LICENSE).
