@@ -12,6 +12,7 @@ This folder documents the `deror` crate and its Python bindings. Every page name
 | [../examples/quickstart.py](../examples/quickstart.py) | The same flow through the Python bindings |
 | [../examples/walrasian_and_bundles.py](../examples/walrasian_and_bundles.py) | `match_walrasian` with VCG prices, `match_bundles`, `net_multi_deadlocks` and a capped `credit_yield` |
 | [../examples/advance_locks.py](../examples/advance_locks.py) | An advance lock booking, a refused overlapping booking, and matching while the lock is in force and after it expires |
+| [../examples/rebate_and_snapshot.py](../examples/rebate_and_snapshot.py) | Debits with and without the rebate, the `max_karma` cap, and a snapshot round trip, explained in [../examples/README.md](../examples/README.md#rebates-and-snapshots) |
 | [../crates/deror/tests/phase2_locks.rs](../crates/deror/tests/phase2_locks.rs) | Tests for lock windows, the no-double-booking property against an independent overlap check, and each matcher honoring locks |
 | [../benchmarks/bench_swarm_contention.py](../benchmarks/bench_swarm_contention.py) | The benchmark script, with recorded results in [../benchmarks/results/latest.json](../benchmarks/results/latest.json) |
 | [demo/capture.py](./demo/capture.py) | Renders a real command's output to an SVG, used for [../assets/demo.svg](../assets/demo.svg) |
