@@ -8,6 +8,7 @@ This folder documents the `deror` crate and its Python bindings. Every page name
 | [../README.md](../README.md) | What the crate does, a run from a clone with its real output, and the scope table |
 | [../crates/deror/examples/quickstart.rs](../crates/deror/examples/quickstart.rs) | The Rust example shown in the README |
 | [../examples/quickstart.py](../examples/quickstart.py) | The same flow through the Python bindings |
+| [../examples/walrasian_and_bundles.py](../examples/walrasian_and_bundles.py) | `match_walrasian` with VCG prices, `match_bundles`, `net_multi_deadlocks` and a capped `credit_yield` |
 | [../examples/advance_locks.py](../examples/advance_locks.py) | An advance lock booking, a refused overlapping booking, and matching while the lock is in force and after it expires |
 | [../crates/deror/tests/phase2_locks.rs](../crates/deror/tests/phase2_locks.rs) | Tests for lock windows, the no-double-booking property against an independent overlap check, and each matcher honoring locks |
 | [../benchmarks/bench_swarm_contention.py](../benchmarks/bench_swarm_contention.py) | The benchmark script, with recorded results in [../benchmarks/results/latest.json](../benchmarks/results/latest.json) |

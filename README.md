@@ -193,6 +193,24 @@ fn main() -> Result<(), deror::DerorError> {
 }
 ```
 
+### More Matchers
+
+[`examples/walrasian_and_bundles.py`](./examples/walrasian_and_bundles.py) clears two GPUs with `match_walrasian` at VCG prices, grants an all-or-nothing lock bundle with `match_bundles`, nets a deadlock where one agent holds two locks with `net_multi_deadlocks`, and caps a yield credit with `credit_yield`. With the virtual environment from the Python install above active, run
+
+```sh
+python examples/walrasian_and_bundles.py
+```
+
+Output:
+
+```text
+walrasian: {'a': 'gpu_1', 'b': 'gpu_0'} prices {'gpu_0': 33.0, 'gpu_1': 25.0} unmatched ['c']
+bundles: {'a': ['lock_0', 'lock_1'], 'c': ['lock_2']} debits {'a': 28.28, 'c': 0.0} unmatched ['b']
+multi-lock netting: 1 cycle, 3 agents resolved, [[('a', 'lock_3', 'lock_1'), ('b', 'lock_1', 'lock_2'), ('c', 'lock_2', 'lock_3')]]
+{'a': 46.72, 'b': 67.0, 'c': 100.0}
+c after an 80.0 yield credit (cap 150.0): 150.00
+```
+
 ---
 
 ## Architecture & Clearinghouse Cycle
