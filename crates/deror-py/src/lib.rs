@@ -603,6 +603,15 @@ impl PyClearinghouse {
         let from_bytes = cls.getattr("from_bytes")?.unbind();
         Ok((from_bytes, (self.to_bytes(py),)))
     }
+
+    fn __repr__(&self) -> String {
+        format!(
+            "Clearinghouse(epoch={}, initial_karma={}, demurrage_rate={})",
+            self.inner.epoch(),
+            self.inner.initial_karma(),
+            self.inner.demurrage_rate(),
+        )
+    }
 }
 
 #[pymodule]

@@ -392,3 +392,8 @@ def test_locks_snapshot_roundtrip() -> None:
     via_pickle = pickle.loads(pickle.dumps(ch))
     restored_lock = via_pickle.lock_at("gpu", 3)
     assert restored_lock is not None and restored_lock.id == first.id
+
+def test_version_and_repr() -> None:
+    import deror
+    assert deror.__version__ == "0.4.0"
+    assert "Clearinghouse(" in repr(deror.Clearinghouse())

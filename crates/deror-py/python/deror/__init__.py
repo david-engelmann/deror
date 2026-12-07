@@ -12,6 +12,8 @@ from ._deror import (
     ValuationRequest,
 )
 
+__version__ = "0.4.0"
+
 __all__ = [
     "BundleMatchResult",
     "BundleRequest",

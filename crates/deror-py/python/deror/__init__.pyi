@@ -13,6 +13,8 @@ __all__ = [
     "ValuationRequest",
 ]
 
+__version__: str
+
 _JubileeModeName = Literal["reset_to_baseline", "progressive_haircut"]
 
 @final
