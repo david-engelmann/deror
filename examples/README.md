@@ -1,6 +1,6 @@
 # deror examples
 
-Each Python example runs against the bindings built as in the README's [Python build](../README.md#python-build-from-source). Run one with `python examples/<name>.py`.
+Each Python example runs against the bindings built as in the README's [Python build](../README.md#install--docs). Run one with `python examples/<name>.py`.
 
 | Example | What it shows |
 | :--- | :--- |

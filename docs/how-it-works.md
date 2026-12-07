@@ -52,7 +52,7 @@ The wait-for edges form one cycle through all three agents. `net_deadlocks` retu
 
 ## Check it yourself
 
-With the environment from the README's [Python build](../README.md#python-build-from-source) active, this block prints each result above.
+With the environment from the README's [Python build](../README.md#install--docs) active, this block prints each result above.
 
 ```python
 from deror import Clearinghouse, ResourceRequest

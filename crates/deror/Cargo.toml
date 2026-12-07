@@ -6,9 +6,9 @@ license.workspace = true
 authors.workspace = true
 repository.workspace = true
 documentation = "https://docs.rs/deror"
-description = "Non-monetary Karma clearinghouse, constrained Gale-Shapley matcher, cycle netter, and Jubilee engine"
+description = "Fair lock and slot scheduling for competing AI agents: 10x faster urgent access, zero deadlocks, no starvation"
 readme = "../../README.md"
-keywords = ["matching", "gale-shapley", "deadlock", "karma", "mechanism-design"]
+keywords = ["ai-agents", "multi-agent", "scheduling", "deadlock", "matching"]
 categories = ["algorithms", "mathematics", "science"]
 
 [dependencies]

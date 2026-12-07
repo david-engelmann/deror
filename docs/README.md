@@ -7,7 +7,7 @@ This folder documents the `deror` crate and its Python bindings. Every page name
 | [api.md](./api.md) | Each public type and method, its inputs, its result fields and the errors it returns |
 | [how-it-works.md](./how-it-works.md) | The quickstart worked by hand, covering deferred acceptance, threshold debits, deadlock netting, demurrage and a jubilee, with a block that prints each result |
 | [../examples/README.md](../examples/README.md) | An index of the examples |
-| [../README.md](../README.md) | What the crate does, a run from a clone with its real output, and the scope table |
+| [../README.md](../README.md) | Plain-English overview, benchmark chart, quickstart, and suite links |
 | [../crates/deror/examples/quickstart.rs](../crates/deror/examples/quickstart.rs) | The Rust example shown in the README |
 | [../examples/quickstart.py](../examples/quickstart.py) | The same flow through the Python bindings |
 | [../examples/walrasian_and_bundles.py](../examples/walrasian_and_bundles.py) | `match_walrasian` with VCG prices, `match_bundles`, `net_multi_deadlocks` and a capped `credit_yield` |

@@ -5,12 +5,12 @@ build-backend = "maturin"
 [project]
 name = "deror"
 version = "0.4.0"
-description = "Non-monetary Karma clearinghouse, constrained Gale-Shapley matcher, cycle netter, and Jubilee engine"
+description = "Fair lock and slot scheduling for competing AI agents: 10x faster urgent access, zero deadlocks, no starvation"
 readme = "../../README.md"
 requires-python = ">=3.9"
 license = { file = "../../LICENSE" }
 authors = [{ name = "David Engelmann" }]
-keywords = ["gale-shapley", "deadlock-detection", "karma", "mechanism-design", "agent-economics"]
+keywords = ["ai-agents", "multi-agent", "scheduling", "deadlock", "matching"]
 classifiers = [
     "Development Status :: 4 - Beta",
     "Intended Audience :: Developers",

@@ -1,6 +1,6 @@
 <div align="center">
 
-![deror, karma clearinghouse and deadlock cycle netting](./assets/banner.jpg)
+![deror, fair lock and slot scheduling for competing AI agents](./assets/banner.jpg)
 
 # deror
 
