@@ -5,7 +5,7 @@ build-backend = "maturin"
 [project]
 name = "deror"
 version = "0.4.0"
-description = "Fair lock and slot scheduling for competing AI agents: 10x faster urgent access, zero deadlocks, no starvation"
+description = "Fair lock and slot scheduling for multi-agent systems"
 readme = "../../README.md"
 requires-python = ">=3.9"
 license = { file = "../../LICENSE" }
