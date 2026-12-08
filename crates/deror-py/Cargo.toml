@@ -5,7 +5,7 @@ edition.workspace = true
 license.workspace = true
 authors.workspace = true
 repository.workspace = true
-description = "Python bindings for deror: fair lock and slot scheduling for multi-agent systems"
+description = "Python bindings for deror: schedule shared locks across AI agents using karma credits, stable matching, and deadlock cycle netting"
 publish = false
 
 [lib]
