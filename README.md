@@ -46,6 +46,11 @@ When 20 coding agents share a repo's test locks and reviewer slots:
 
 ## 30-Second Quickstart
 
+```sh
+pip install deror   # Python 3.9+ (prebuilt wheels)
+cargo add deror   # Rust
+```
+
 **Rust:**
 
 ```sh

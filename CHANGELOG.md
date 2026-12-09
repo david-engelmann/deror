@@ -26,6 +26,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   10,000-mutation `from_bytes` fuzz that must never panic. Test
   counts: **11 Rust** (3 unit + 8 integration), **11 Python**.
 
+## [0.4.2] - 2026-12-09
+
+### Documentation
+- Added one-line `pip install deror` and `cargo add deror` install commands to the top of the `README.md` quickstart, `docs/README.md`, and `docs.rs` crate docs.
+
 ## [0.4.1] - 2026-12-08
 
 ### Fixed

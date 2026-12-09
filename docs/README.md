@@ -2,6 +2,13 @@
 
 This folder documents the `deror` crate and its Python bindings. Every page names the method in [`crates/deror/src/lib.rs`](../crates/deror/src/lib.rs) that does the work, so you can read the code behind each statement.
 
+## Install
+
+```sh
+pip install deror   # Python 3.9+ (prebuilt wheels)
+cargo add deror   # Rust
+```
+
 | Page | What it covers |
 | :--- | :--- |
 | [api.md](./api.md) | Each public type and method, its inputs, its result fields and the errors it returns |

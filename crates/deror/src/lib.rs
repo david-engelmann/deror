@@ -9,6 +9,14 @@
 //! demurrage, optional closed-loop Elokda debit rebates, Deferred Acceptance / Walrasian /
 //! bundle matching, Tarjan + Johnson cycle netting, and periodic Jubilee resets.
 //!
+//! # Install
+//!
+//! ```sh
+//! cargo add deror
+//! ```
+//!
+//! Python bindings are available via `pip install deror` (`import deror`).
+//!
 //! # Quickstart
 //!
 //! ```rust
