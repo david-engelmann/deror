@@ -1,6 +1,6 @@
 <div align="center">
 
-![deror, fair lock and slot scheduling for competing AI agents](./assets/banner.jpg)
+![deror, fair lock and slot scheduling for competing AI agents](https://raw.githubusercontent.com/david-engelmann/deror/main/assets/banner.jpg)
 
 # deror
 
@@ -10,9 +10,9 @@
 [![crates.io](https://img.shields.io/crates/v/deror?style=flat-square&color=F59E0B)](https://crates.io/crates/deror)
 [![docs.rs](https://img.shields.io/docsrs/deror?style=flat-square)](https://docs.rs/deror)
 [![PyPI](https://img.shields.io/pypi/v/deror?style=flat-square&color=3776AB)](https://pypi.org/project/deror/)
-[![Python 3.9+](https://img.shields.io/badge/python-3.9%2B%20(abi3)-3776AB?style=flat-square&logo=python&logoColor=white)](./crates/deror-py/pyproject.toml)
-[![unsafe forbidden](https://img.shields.io/badge/unsafe-forbidden-10B981?style=flat-square&logo=rust)](./crates/deror/src/lib.rs)
-[![License: MIT](https://img.shields.io/badge/license-MIT-F59E0B?style=flat-square)](./LICENSE)
+[![Python 3.9+](https://img.shields.io/badge/python-3.9%2B%20(abi3)-3776AB?style=flat-square&logo=python&logoColor=white)](https://github.com/david-engelmann/deror/blob/main/crates/deror-py/pyproject.toml)
+[![unsafe forbidden](https://img.shields.io/badge/unsafe-forbidden-10B981?style=flat-square&logo=rust)](https://github.com/david-engelmann/deror/blob/main/crates/deror/src/lib.rs)
+[![License: MIT](https://img.shields.io/badge/license-MIT-F59E0B?style=flat-square)](https://github.com/david-engelmann/deror/blob/main/LICENSE)
 
 [**The Problem**](#the-problem) · [**Did It Work?**](#did-it-actually-work) · [**Quickstart**](#30-second-quickstart) · [**Docs**](#install--docs)
 
@@ -32,7 +32,7 @@ When 20 coding agents share a repo's test locks and reviewer slots:
 
 **Yes for open lock matching and deadlock clearing (1.0 vs 10.0 ep wait, 60 deadlocks netted); avoid over-reserving advance locks.**
 
-![deror urgent wait and starvation comparison](./assets/money-shot.svg)
+![deror urgent wait and starvation comparison](https://raw.githubusercontent.com/david-engelmann/deror/main/assets/money-shot.svg)
 
 | Allocator (20 agents, 200 epochs) | p99 Urgent Wait | Deadlocks Cleared | Background Starvation |
 | :--- | :--- | :--- | :--- |
@@ -81,7 +81,7 @@ print(matched.assignments, matched.clearing_prices)
 <details>
 <summary>Terminal session recording</summary>
 
-![deror live terminal session](./assets/demo.svg)
+![deror live terminal session](https://raw.githubusercontent.com/david-engelmann/deror/main/assets/demo.svg)
 
 </details>
 
@@ -115,10 +115,10 @@ python3 -m venv .venv
 ```
 
 **Documentation:**
-- [How it works](./docs/how-it-works.md): How Karma balances, demurrage, deadlock swaps, and advance locks work
-- [Math spec](./docs/math.md): Stable matching rules, threshold pricing, and deadlock cycle finder
-- [API reference](./docs/api.md): Clearinghouse, advance locks, and snapshot serialization
-- [Benchmark JSON](./benchmarks/results/latest.json): 20-agent swarm contention and advance-lock records
+- [How it works](https://github.com/david-engelmann/deror/blob/main/docs/how-it-works.md): How Karma balances, demurrage, deadlock swaps, and advance locks work
+- [Math spec](https://github.com/david-engelmann/deror/blob/main/docs/math.md): Stable matching rules, threshold pricing, and deadlock cycle finder
+- [API reference](https://github.com/david-engelmann/deror/blob/main/docs/api.md): Clearinghouse, advance locks, and snapshot serialization
+- [Benchmark JSON](https://github.com/david-engelmann/deror/blob/main/benchmarks/results/latest.json): 20-agent swarm contention and advance-lock records
 
 ## The Agent Economics Suite
 
@@ -139,4 +139,4 @@ python3 -m venv .venv
 
 ## License
 
-MIT. Copyright (c) 2026 David Engelmann. See [LICENSE](./LICENSE).
+MIT. Copyright (c) 2026 David Engelmann. See [LICENSE](https://github.com/david-engelmann/deror/blob/main/LICENSE).

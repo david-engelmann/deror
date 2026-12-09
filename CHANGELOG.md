@@ -26,6 +26,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   10,000-mutation `from_bytes` fuzz that must never panic. Test
   counts: **11 Rust** (3 unit + 8 integration), **11 Python**.
 
+## [0.4.1] - 2026-12-08
+
+### Fixed
+- Switched relative `README.md` asset and documentation links to canonical GitHub URLs so images and links render on `crates.io` and PyPI.
+
+### Changed
+- Added `homepage` metadata to `crates/deror/Cargo.toml` and updated `Cargo.lock` (`serde` / `serde_core` `1.0.230` and `serde_json` (`1.0.157`)).
+
 ## [0.4.0] - 2026-11-30
 
 ### Added
