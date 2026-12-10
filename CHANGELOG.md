@@ -5,6 +5,12 @@ All notable changes to `deror` are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.4.3] - 2026-12-10
+
+### Changed
+- Updated `README.md` (`Did It Actually Work`) and `assets/money-shot.svg` with strong-baseline `scalepan` v0.5 margins, multi-seed spreads, and honest verdicts.
+- Removed the redundant `package.homepage` key from `crates/deror/Cargo.toml` to eliminate the Cargo manifest warning.
+
 ## [Unreleased]
 
 ### Changed
@@ -12,9 +18,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Upgraded `deror-py` Python bindings from `pyo3 0.24` to `pyo3 0.30.1` (`abi3-py39`), added `docs/` API reference and index, and refreshed `assets/demo.svg` via `docs/demo/capture.py`.
 
 ### Added
-- Phase 1 correctness hardening (brief §5, gates G1–G4):
+- Phase 1 correctness hardening (brief §5, gates G1-G4):
   `crates/deror/tests/phase1_oracles.rs` (8 tests) checks
-  Gale–Shapley stability (no blocking pair under the resources'
+  Gale-Shapley stability (no blocking pair under the resources'
   bid-then-id priority) of `match_resources` on 1,000 random
   profiles with independently recomputed clearing prices and
   balance updates, karma conservation under burn mode (total
@@ -75,8 +81,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Test counts: **19 Rust** (3 unit + 16 integration, plus 1 doc
   test), **15 Python**.
 - Benchmark: `bench_swarm_contention.py` gains an advance-lock
-  reservation leg (a planner books `lock_0` for epochs 5–7 against
-  rivals bidding 80–90 against its 10: 3 of 3 conflicting bookings refused, 0
+  reservation leg (a planner books `lock_0` for epochs 5-7 against
+  rivals bidding 80-90 against its 10: 3 of 3 conflicting bookings refused, 0
   double-booked epochs, holder keeps the lock through its window);
   the swarm line reproduces (1.0 ep p99 urgent wait, 60 deadlocks
   netted, 6.12% starvation). Refreshed
@@ -85,8 +91,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [0.2.0] - 2026-11-27
 
 ### Added
-- Truthful Lehmann–O'Callaghan–Shoham (2002) single-minded atomic bundle matching (`BundleRequest`, `match_bundles`) with $\sqrt{|S|}$ density ranking and exact critical threshold debits.
-- Kuhn–Munkres / VCG minimum-price Walrasian unit-demand auction (`ValuationRequest`, `match_walrasian`) over per-resource Karma valuation vectors.
+- Truthful Lehmann-O'Callaghan-Shoham (2002) single-minded atomic bundle matching (`BundleRequest`, `match_bundles`) with $\sqrt{|S|}$ density ranking and exact critical threshold debits.
+- Kuhn-Munkres / VCG minimum-price Walrasian unit-demand auction (`ValuationRequest`, `match_walrasian`) over per-resource Karma valuation vectors.
 - Multi-lock wait-for deadlock cycle netting (`net_multi_deadlocks`) with Karma-weighted tie-breaking.
 - Optional closed-loop Elokda Karma debit rebates (`rebate_debits`), Python GIL release (`py.allow_threads`), and deterministic binary snapshots (`to_bytes` / `from_bytes` + `pickle` support).
 

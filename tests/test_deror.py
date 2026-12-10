@@ -395,5 +395,5 @@ def test_locks_snapshot_roundtrip() -> None:
 
 def test_version_and_repr() -> None:
     import deror
-    assert deror.__version__ == "0.4.2"
+    assert deror.__version__ == "0.4.3"
     assert "Clearinghouse(" in repr(deror.Clearinghouse())
