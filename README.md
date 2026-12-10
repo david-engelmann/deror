@@ -30,19 +30,23 @@ When 20 coding agents share a repo's test locks and reviewer slots:
 
 ## Did It Actually Work?
 
-**Yes for open lock matching and deadlock clearing (1.0 vs 10.0 ep wait, 60 deadlocks netted); avoid over-reserving advance locks.**
+**Verdict: Win on unlocked per-round Walrasian matching vs plain priority queue (`+39.45`, `+++++`, both at `100%` fill), and Loss when 25% advance locks are enabled (`-195.86`, `-----`, fill rate collapses to `59.1%` / `58%` in `Q14`).**
 
-![deror urgent wait and starvation comparison](https://raw.githubusercontent.com/david-engelmann/deror/main/assets/money-shot.svg)
+![deror unlocked matching win and advance-lock fill drop](https://raw.githubusercontent.com/david-engelmann/deror/main/assets/money-shot.svg)
 
-| Allocator (20 agents, 200 epochs) | p99 Urgent Wait | Deadlocks Cleared | Background Starvation |
-| :--- | :--- | :--- | :--- |
-| **`deror` (Karma + Matching)** | **1.0 ep** | **60** | **6.1%** |
-| FIFO Queue | 10.0 ep | 0 | 0.5% |
-| Static Priority Flag | 4.0 ep | 0 | **86.0%** |
+In the pre-registered [`scalepan` v0.5 audit](https://github.com/david-engelmann/scalepan/blob/main/docs/results.md) (5 fixed SplitMix64 seeds on Q10/Q14 300-round resource allocation, 16 agents, 10 slots):
 
-**When it helps vs. when it does not:**
-- **Confirmed in `scalepan` Q10:** Unlocked per-round Karma matching beats greedy ranking on welfare (`576.6` vs `478.4` at 100% fill rate, surviving strategic bid games).
-- **Important warning (`scalepan` Q14):** Letting 25% of agents reserve multi-epoch advance locks cut resource fill rate from `100%` to `58%` and dropped mean welfare from `576.6` to `294-334`, because locking a resource blocks idle capacity. Keep advance locks rare.
+| Allocator (300 rounds, 5-seed mean) | Mean Welfare | Capacity Fill Rate | Margin vs Plain PQ (5-Seed Spread) | Verdict |
+| :--- | :--- | :--- | :--- | :--- |
+| **`deror` (unlocked Walrasian matching)** | **575.93** | **100.0%** | **`+39.45`** (`+38.16` to `+41.38`, `+++++`) | **Win** |
+| **Plain Priority Queue** *(strongest baseline: sort max-val)* | 536.48 | **100.0%** | baseline | baseline |
+| Stream-Order Greedy (old baseline) | 480.20 | 100.0% | `+95.73` (`deror` minus greedy) | Worse |
+| `deror` w/ 25% Advance Locks | 340.62 | **59.1%** | **`-195.86`** (`-202.95` to `-192.76`, `-----`) | **Loss** |
+
+**Assumptions & constraints to know:**
+- **Advance locks break capacity utilization (`scalepan` Q14 + v0.5):** Reserving resources exclusively ahead of time leaves unused capacity blocked and drops fill rate from `100%` to `59.1%` (`58%` in Q14, `294`-`334` welfare). Keep allocation unlocked per round.
+- **Karma balance cap (Amendment 7):** `deror` validates bids against each agent's Karma balance (test constructed with `initial_karma=1000`); if valuations exceed balances in production, Karma caps expressible bids.
+- **Swarm contention (`latest.json`):** Also resolves circular lock deadlocks (`60` netted vs `0`) and lowers p99 urgent wait (`1.0` vs `4.0` static priority) when circular multi-lock waits exist.
 
 ## 30-Second Quickstart
 

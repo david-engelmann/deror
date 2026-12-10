@@ -6,7 +6,6 @@ license.workspace = true
 authors.workspace = true
 repository.workspace = true
 documentation = "https://docs.rs/deror"
-homepage = "https://github.com/david-engelmann/deror"
 description = "Schedule shared locks across AI agents using karma credits, stable matching, and deadlock cycle netting"
 readme = "../../README.md"
 keywords = ["ai-agents", "multi-agent", "scheduling", "deadlock", "matching"]
