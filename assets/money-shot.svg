@@ -1,57 +1,44 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 480" width="1120" height="480" role="img" aria-label="deror urgent wait and starvation comparison">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 480" width="1120" height="480" role="img" aria-label="deror v0.5 comparison vs plain priority queue and 25% advance locks">
   <rect width="1120" height="480" rx="16" fill="#0B1120"/>
-  <text x="28" y="38" fill="#F8FAFC" font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, &quot;Segoe UI&quot;, Roboto, sans-serif" font-size="20" font-weight="700">deror: 10x Faster Urgent Access Without Starving Background Agents</text>
-  <text x="28" y="61" fill="#94A3B8" font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, &quot;Segoe UI&quot;, Roboto, sans-serif" font-size="13">20 competing agents across 200 epochs, 4 shared locks + 2 reviewer slots (benchmarks/results/latest.json)</text>
-  <rect x="733" y="20" width="359" height="32" rx="16" fill="#064E3B" fill-opacity="0.55" stroke="#10B981" stroke-width="1.2"/>
-  <text x="912.5" y="40" text-anchor="middle" fill="#6EE7B7" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="12" font-weight="700" letter-spacing="0.4">1.0 vs 10.0 EP WAIT · 60 DEADLOCKS CLEARED</text>
-
-  <rect x="28" y="84" width="520" height="336" rx="12" fill="#111827" stroke="#1F2937" stroke-width="1.2"/>
-  <text x="50" y="114" fill="#F8FAFC" font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, &quot;Segoe UI&quot;, Roboto, sans-serif" font-size="15" font-weight="700">Urgent Task Wait Time (p99 Epochs, Lower Is Better)</text>
-
-  <line x1="74" y1="350.0" x2="524" y2="350.0" stroke="#1E293B" stroke-width="1"/>
-  <text x="66" y="354.0" text-anchor="end" fill="#64748B" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="11">0</text>
-  <line x1="74" y1="272.5" x2="524" y2="272.5" stroke="#1E293B" stroke-width="1"/>
-  <text x="66" y="276.5" text-anchor="end" fill="#64748B" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="11">5</text>
-  <line x1="74" y1="195.0" x2="524" y2="195.0" stroke="#1E293B" stroke-width="1"/>
-  <text x="66" y="199.0" text-anchor="end" fill="#64748B" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="11">10</text>
-  <line x1="74" y1="350" x2="524" y2="350" stroke="#334155" stroke-width="1.5"/>
-  <rect x="128.0" y="334.5" width="78" height="15.5" rx="6" fill="#10B981"/>
-  <text x="167.0" y="308.5" text-anchor="middle" fill="#10B981" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="15" font-weight="700">1.0 ep</text>
-  <text x="167.0" y="325.5" text-anchor="middle" fill="#6EE7B7" font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, &quot;Segoe UI&quot;, Roboto, sans-serif" font-size="12">fastest access</text>
-  <text x="167.0" y="372" text-anchor="middle" fill="#F8FAFC" font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, &quot;Segoe UI&quot;, Roboto, sans-serif" font-size="13" font-weight="700">deror</text>
-  <text x="167.0" y="389" text-anchor="middle" fill="#64748B" font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, &quot;Segoe UI&quot;, Roboto, sans-serif" font-size="11.5">60 deadlocks cleared</text>
-  <rect x="260.0" y="288.0" width="78" height="62.0" rx="6" fill="#F59E0B"/>
-  <text x="299.0" y="262.0" text-anchor="middle" fill="#F8FAFC" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="15" font-weight="700">4.0 ep</text>
-  <text x="299.0" y="279.0" text-anchor="middle" fill="#94A3B8" font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, &quot;Segoe UI&quot;, Roboto, sans-serif" font-size="12">4x slower</text>
-  <text x="299.0" y="372" text-anchor="middle" fill="#94A3B8" font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, &quot;Segoe UI&quot;, Roboto, sans-serif" font-size="13" font-weight="600">Static Priority</text>
-  <text x="299.0" y="389" text-anchor="middle" fill="#64748B" font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, &quot;Segoe UI&quot;, Roboto, sans-serif" font-size="11.5">0 cleared</text>
-  <rect x="392.0" y="195.0" width="78" height="155.0" rx="6" fill="#64748B"/>
-  <text x="431.0" y="169.0" text-anchor="middle" fill="#F8FAFC" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="15" font-weight="700">10.0 ep</text>
-  <text x="431.0" y="186.0" text-anchor="middle" fill="#94A3B8" font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, &quot;Segoe UI&quot;, Roboto, sans-serif" font-size="12">10x slower</text>
-  <text x="431.0" y="372" text-anchor="middle" fill="#94A3B8" font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, &quot;Segoe UI&quot;, Roboto, sans-serif" font-size="13" font-weight="600">FIFO Queue</text>
-  <text x="431.0" y="389" text-anchor="middle" fill="#64748B" font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, &quot;Segoe UI&quot;, Roboto, sans-serif" font-size="11.5">0 cleared</text>
-  <rect x="572" y="84" width="520" height="336" rx="12" fill="#111827" stroke="#1F2937" stroke-width="1.2"/>
-  <text x="594" y="114" fill="#F8FAFC" font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, &quot;Segoe UI&quot;, Roboto, sans-serif" font-size="15" font-weight="700">Background Task Starvation Rate (%, Lower Is Better)</text>
-
-  <line x1="618" y1="350.0" x2="1068" y2="350.0" stroke="#1E293B" stroke-width="1"/>
-  <text x="610" y="354.0" text-anchor="end" fill="#64748B" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="11">0%</text>
-  <line x1="618" y1="257.0" x2="1068" y2="257.0" stroke="#1E293B" stroke-width="1"/>
-  <text x="610" y="261.0" text-anchor="end" fill="#64748B" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="11">50%</text>
-  <line x1="618" y1="164.0" x2="1068" y2="164.0" stroke="#1E293B" stroke-width="1"/>
-  <text x="610" y="168.0" text-anchor="end" fill="#64748B" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="11">100%</text>
-  <line x1="618" y1="350" x2="1068" y2="350" stroke="#334155" stroke-width="1.5"/>
-  <rect x="672.0" y="338.6" width="78" height="11.4" rx="6" fill="#10B981"/>
-  <text x="711.0" y="312.6" text-anchor="middle" fill="#10B981" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="15" font-weight="700">6.1%</text>
-  <text x="711.0" y="329.6" text-anchor="middle" fill="#6EE7B7" font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, &quot;Segoe UI&quot;, Roboto, sans-serif" font-size="12">balances urgent+bg</text>
-  <text x="711.0" y="372" text-anchor="middle" fill="#F8FAFC" font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, &quot;Segoe UI&quot;, Roboto, sans-serif" font-size="13" font-weight="700">deror</text>
-  <rect x="804.0" y="346.0" width="78" height="4.0" rx="6" fill="#64748B"/>
-  <text x="843.0" y="320.0" text-anchor="middle" fill="#F8FAFC" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="15" font-weight="700">0.5%</text>
-  <text x="843.0" y="337.0" text-anchor="middle" fill="#94A3B8" font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, &quot;Segoe UI&quot;, Roboto, sans-serif" font-size="12">slow urgent (10 ep)</text>
-  <text x="843.0" y="372" text-anchor="middle" fill="#94A3B8" font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, &quot;Segoe UI&quot;, Roboto, sans-serif" font-size="13" font-weight="600">FIFO Queue</text>
-  <rect x="936.0" y="190.0" width="78" height="160.0" rx="6" fill="#EF4444"/>
-  <text x="975.0" y="164.0" text-anchor="middle" fill="#FCA5A5" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="15" font-weight="700">86.0%</text>
-  <text x="975.0" y="181.0" text-anchor="middle" fill="#FCA5A5" font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, &quot;Segoe UI&quot;, Roboto, sans-serif" font-size="12">starves low tier!</text>
-  <text x="975.0" y="372" text-anchor="middle" fill="#94A3B8" font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, &quot;Segoe UI&quot;, Roboto, sans-serif" font-size="13" font-weight="600">Static Priority</text>
-  <rect x="28" y="430" width="1064" height="38" rx="8" fill="#451A03" fill-opacity="0.45" stroke="#F59E0B" stroke-width="1"/>
-  <text x="46" y="454" fill="#FCD34D" font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, &quot;Segoe UI&quot;, Roboto, sans-serif" font-size="12.5" font-weight="600">Honest caveat (scalepan Q14): unlocked matching raises welfare (576.6 vs 478.4), but reserving 25% advance locks cuts fill rate to 58%.</text>
+  <text x="28" y="38" fill="#F8FAFC" font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, &quot;Segoe UI&quot;, Roboto, sans-serif" font-size="19.5" font-weight="700">deror: Wins +39.5 Unlocked (100% Fill); Advance Locks Tank Fill to 59%</text>
+  <text x="28" y="61" fill="#94A3B8" font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, &quot;Segoe UI&quot;, Roboto, sans-serif" font-size="12.5">scalepan v0.5 (5 seeds x 300 rounds, 16 agents): Walrasian matching vs plain priority queue</text>
+  <rect x="870" y="20" width="222" height="32" rx="16" fill="#064E3B" fill-opacity="0.6" stroke="#10B981" stroke-width="1.2"/>
+  <text x="981" y="40" text-anchor="middle" fill="#6EE7B7" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="11.5" font-weight="700">WIN (UNLOCKED) / LOSS (LOCKS)</text>
+  <rect x="28" y="84" width="520" height="368" rx="12" fill="#111827" stroke="#1F2937" stroke-width="1.2"/>
+  <text x="50" y="114" fill="#F8FAFC" font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, &quot;Segoe UI&quot;, Roboto, sans-serif" font-size="14.5" font-weight="700">Mean Round Welfare &amp; Fill Rate (5 Seeds)</text>
+  <text x="50" y="160" fill="#F8FAFC" font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, &quot;Segoe UI&quot;, Roboto, sans-serif" font-size="13" font-weight="700">deror (unlocked)</text>
+  <text x="50" y="176" fill="#64748B" font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, &quot;Segoe UI&quot;, Roboto, sans-serif" font-size="11">Walrasian clear (100% fill)</text>
+  <rect x="215" y="148" width="195" height="22" rx="5" fill="#1E293B" fill-opacity="0.6"/>
+  <rect x="215" y="148" width="195.0" height="22" rx="5" fill="#10B981"/>
+  <text x="418" y="163" fill="#10B981" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="12" font-weight="700">575.9 (+39.5)</text>
+  <text x="50" y="225" fill="#F8FAFC" font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, &quot;Segoe UI&quot;, Roboto, sans-serif" font-size="13" font-weight="700">Plain Priority Queue</text>
+  <text x="50" y="241" fill="#64748B" font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, &quot;Segoe UI&quot;, Roboto, sans-serif" font-size="11">Max-val sort (100% fill)</text>
+  <rect x="215" y="213" width="195" height="22" rx="5" fill="#1E293B" fill-opacity="0.6"/>
+  <rect x="215" y="213" width="181.6" height="22" rx="5" fill="#38BDF8"/>
+  <text x="418" y="228" fill="#38BDF8" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="12" font-weight="700">536.5 (base)</text>
+  <text x="50" y="290" fill="#F8FAFC" font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, &quot;Segoe UI&quot;, Roboto, sans-serif" font-size="13" font-weight="700">Stream Greedy (old)</text>
+  <text x="50" y="306" fill="#64748B" font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, &quot;Segoe UI&quot;, Roboto, sans-serif" font-size="11">Arrival order (100% fill)</text>
+  <rect x="215" y="278" width="195" height="22" rx="5" fill="#1E293B" fill-opacity="0.6"/>
+  <rect x="215" y="278" width="162.6" height="22" rx="5" fill="#64748B"/>
+  <text x="418" y="293" fill="#64748B" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="12" font-weight="700">480.2</text>
+  <text x="50" y="355" fill="#F8FAFC" font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, &quot;Segoe UI&quot;, Roboto, sans-serif" font-size="13" font-weight="700">deror w/ 25% Locks</text>
+  <text x="50" y="371" fill="#64748B" font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, &quot;Segoe UI&quot;, Roboto, sans-serif" font-size="11">Drops fill rate to 59.1%</text>
+  <rect x="215" y="343" width="195" height="22" rx="5" fill="#1E293B" fill-opacity="0.6"/>
+  <rect x="215" y="343" width="115.3" height="22" rx="5" fill="#EF4444"/>
+  <text x="418" y="358" fill="#EF4444" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="12" font-weight="700">340.6 (-195.9)</text>
+  <rect x="572" y="84" width="520" height="368" rx="12" fill="#111827" stroke="#1F2937" stroke-width="1.2"/>
+  <text x="594" y="114" fill="#F8FAFC" font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, &quot;Segoe UI&quot;, Roboto, sans-serif" font-size="14.5" font-weight="700">Clear Split Between Open Matching &amp; Advance Locks</text>
+  <rect x="594" y="138" width="476" height="58" rx="8" fill="#0F172A" stroke="#1E293B" stroke-width="1"/>
+  <text x="608" y="157" fill="#6EE7B7" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="11.5" font-weight="700">WIN</text>
+  <text x="688" y="157" fill="#F8FAFC" font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, &quot;Segoe UI&quot;, Roboto, sans-serif" font-size="13" font-weight="700">Unlocked beats plain PQ on 5/5 seeds</text>
+  <text x="608" y="179" fill="#94A3B8" font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, &quot;Segoe UI&quot;, Roboto, sans-serif" font-size="12">+38.16 to +41.38 welfare/round (+++++) at 100% capacity fill.</text>
+  <rect x="594" y="212" width="476" height="58" rx="8" fill="#0F172A" stroke="#1E293B" stroke-width="1"/>
+  <text x="608" y="231" fill="#6EE7B7" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="11.5" font-weight="700">LOSS</text>
+  <text x="688" y="231" fill="#F8FAFC" font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, &quot;Segoe UI&quot;, Roboto, sans-serif" font-size="13" font-weight="700">25% advance locks cut fill to 59.1%</text>
+  <text x="608" y="253" fill="#94A3B8" font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, &quot;Segoe UI&quot;, Roboto, sans-serif" font-size="12">Exclusive locks leave remaining slots idle (58% in Q14, -195.9 vs PQ).</text>
+  <rect x="594" y="286" width="476" height="58" rx="8" fill="#0F172A" stroke="#1E293B" stroke-width="1"/>
+  <text x="608" y="305" fill="#6EE7B7" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="11.5" font-weight="700">NOTE</text>
+  <text x="688" y="305" fill="#F8FAFC" font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, &quot;Segoe UI&quot;, Roboto, sans-serif" font-size="13" font-weight="700">Requires uncapped Karma bids (Am 7)</text>
+  <text x="608" y="327" fill="#94A3B8" font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, &quot;Segoe UI&quot;, Roboto, sans-serif" font-size="12">Valuation caps reject bids if initial_karma &lt; clearing price.</text>
+  <text x="594" y="428" fill="#94A3B8" font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, &quot;Segoe UI&quot;, Roboto, sans-serif" font-size="11.5">Strongest simple baseline: plain priority queue sorting agents by max value.</text>
 </svg>
